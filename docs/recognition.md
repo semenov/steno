@@ -29,7 +29,10 @@ recordings. Turned down there:
 
 Through the relay (`steno.semenov.ai`, both ends on this Mac, `RealTests.swift`): the same text, each
 piece 0.13 s later (0.09-0.19); the final text 0.2-0.4 s from Stop; connecting and a first answer
-~0.3 s; a 21 s file in 1.1-1.5 s. From a phone on mobile internet: not measured yet.
+~0.3 s; a 21 s file in 1.1-1.5 s. From the user's
+iPhone 16 Pro Max on Wi-Fi (Murmur, `~/Dev/murmur/NOTES.md`): connecting 0.29-0.52 s, each text 0.09 s
+later than on the Mac (90% within 0.15), the final text 0.22 s after the end. Not measured: mobile
+internet, a network change in the middle.
 
 ## Files are read differently
 

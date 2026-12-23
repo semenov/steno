@@ -38,10 +38,9 @@ reasons and measurements are in `docs/`, read the topic's file before changing a
 ## Steps
 
 1. The local service, tested on the user's recordings. Done Dec 23.
-2. The relay and the Swift package. Done Dec 23: `wss://steno.semenov.ai`,
-   not tried on an iPhone yet.
-3. The first client: Murmur (`~/Dev/murmur`), handed to its own chat on Dec 23. It should come back with
-   the numbers from a real iPhone.
+2. The relay and the Swift package. Done Dec 23: `wss://steno.semenov.ai`.
+3. The first client: Murmur (`~/Dev/murmur`), done in its own chat on Dec 23; the user
+   tried it on their iPhone and is content.
 4. Hegemon switches over last, as a task in its own chat.
 
 steno has its own copy of the model (cloned from Hegemon's on Dec 23; the user agreed).
@@ -63,4 +62,5 @@ two, the Swift client goes on by itself.
 
 State: `~/Library/Application Support/steno` (`apps.json`, `config.json`,
 `identity.json`: a new one makes all apps' links useless; `giga.log`, `recordings/`). Log:
-`~/Library/Logs/steno.log`. Commit after each finished change.
+`~/Library/Logs/steno.log`. Commit after each finished change and push
+(`origin`, github.com/semenov/steno, private).
