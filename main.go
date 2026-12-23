@@ -22,10 +22,11 @@ const usage = `steno: speech recognition on this Mac, for your own apps
 
   steno serve                    run the service, on 127.0.0.1:8190
   steno install | uninstall      run it in the background, from login on
-  steno app add <name>           let an app in; prints its key, once
+  steno app add <name>           let an app in; prints its key and its link, once
   steno app list
   steno app revoke <name>        its key stops working at once
   steno app keep <name> on|off   keep its recordings on this Mac (off at first)
+  steno relay [wss://... | off]  reach this Mac from outside through a relay (then restart steno)
 `
 
 const agentLabel = "ai.semenov.steno"
@@ -76,6 +77,9 @@ func main() {
 
 func run(args []string) error {
 	apps := appList{filepath.Join(stateDir(), "apps.json")}
+	if len(args) > 0 && args[0] == "relay" {
+		return relayCommand(args[1:])
+	}
 	switch strings.Join(args[:min(2, len(args))], " ") {
 	case "serve":
 		return serve()
@@ -97,10 +101,18 @@ func run(args []string) error {
 	case "app add":
 		if len(args) == 3 {
 			key, err := apps.add(args[2])
-			if err == nil {
-				fmt.Println(key)
+			if err != nil {
+				return err
 			}
-			return err
+			fmt.Println("on this Mac:     " + key)
+			if c, err := loadConfig(stateDir()); err == nil && c.Relay != "" {
+				id, err := loadIdentity(stateDir())
+				if err != nil {
+					return err
+				}
+				fmt.Println("from anywhere:   " + id.link(c.Relay, key))
+			}
+			return nil
 		}
 	case "app revoke":
 		if len(args) == 3 {
@@ -112,6 +124,31 @@ func run(args []string) error {
 		}
 	}
 	return errors.New("usage\n\n" + usage)
+}
+
+func relayCommand(args []string) error {
+	c, err := loadConfig(stateDir())
+	if err != nil {
+		return err
+	}
+	id, err := loadIdentity(stateDir())
+	if err != nil {
+		return err
+	}
+	if len(args) == 1 {
+		if args[0] != "off" && !strings.HasPrefix(args[0], "wss://") && !strings.HasPrefix(args[0], "ws://127.0.0.1") {
+			return errors.New("the address begins with wss://")
+		}
+		c.Relay = strings.TrimSuffix(args[0], "/")
+		if args[0] == "off" {
+			c.Relay = ""
+		}
+		if err := c.save(stateDir()); err != nil {
+			return err
+		}
+	}
+	fmt.Printf("relay:       %s\nthis Mac:    %s\n", c.Relay, id.macID())
+	return nil
 }
 
 func serve() error {
@@ -128,6 +165,17 @@ func serve() error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	go sv.tidy(ctx)
+	conf, err := loadConfig(stateDir())
+	if err != nil {
+		return err
+	}
+	if conf.Relay != "" {
+		id, err := loadIdentity(stateDir())
+		if err != nil {
+			return err
+		}
+		go (&tunnel{sv: sv, id: id, url: conf.Relay}).run(ctx)
+	}
 	h := &http.Server{Handler: sv.handler(), ReadHeaderTimeout: 10 * time.Second}
 	go func() {
 		<-ctx.Done()

@@ -30,6 +30,25 @@ Codes: `bad_request`, `gone`, `taken` (another connection goes on with this sess
 once for an app), `dropped` (a revoked key, steno stopping), `engine` (recognition failed, twice).
 After an hour a stream ends by itself, with its text.
 
+Now and then steno says `{"have": n}`, how much came. An app stays 1 MB ahead of it at most, or its
+connection may be cut.
+
+The same connection does two more things, for clients that have only it (through the relay):
+`{"status": true}` is answered with `{"engine": "ready"}`; after `{"file": true, "terms": [...]}` the bytes
+of a file go in binary messages, then `{"end": true}`, and the final text comes. A lost connection
+ends a file.
+
+## From outside, through the relay
+
+`wss://<relay>/v1/app?id=<mac id>`, a WebSocket with binary messages only. First the handshake
+(`tunnel.go` has the keys), then the same conversation as above, encrypted: a byte 0 (text) or 1
+(binary) and the message; the first one also has `"key"`. The app needs only its link,
+`steno://<relay>/<mac id>/<the Mac's key>#<app's key>`. The relay sees who's connected, when and how
+much, not what. Close codes: 4404 the Mac is offline, 4429 too many connections. The relay asks the
+Mac for a sign of life every 5 s and whenever an app connects, so a sleeping Mac shows in 3 s.
+
+`swift/` is the client; write another only for another language.
+
 ## POST /v1/transcribe
 
 The body is the file, any format ffmpeg reads, video too; up to 4 GB and 4 hours. Terms, if any, are a

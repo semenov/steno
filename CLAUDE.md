@@ -5,7 +5,8 @@ Speech recognition of the user's own, on this Mac, for their different apps. Spl
 reasons and measurements are in `docs/`, read the topic's file before changing anything in it:
 
 - `docs/recognition.md`: GigaAM, the voice gate, terms, files; what was measured and turned down.
-- `docs/protocol.md`: how apps talk to steno.
+- `docs/protocol.md`: how apps talk to steno, on the Mac and through the relay (`tunnel.go`, `relay/`).
+- `swift/README.md`: the Swift package.
 
 ## Decided with the user
 
@@ -36,20 +37,20 @@ reasons and measurements are in `docs/`, read the topic's file before changing a
 
 ## Steps
 
-1. The local service, tested on the user's recordings. Built Dec 23; the user looks at it before 2.
-2. The relay and the Swift package.
+1. The local service, tested on the user's recordings. Done Dec 23.
+2. The relay and the Swift package. Built and tested on this Mac; to be deployed when the user agrees.
 3. One other app as the first client; ask the user which.
 4. Hegemon switches over last, as a task in its own chat.
 
-Open: the relay's address; the first client; whether steno gets its own copy of the model (now it
-reads Hegemon's, `installedGiga` in `main.go`).
+Open: the relay's address (`steno.semenov.ai` offered: the server's wildcard DNS covers it); the first
+client. steno has its own copy of the model (cloned from Hegemon's on Dec 23; the user agreed).
 
 ## Working on it
 
 Go, no framework, one package; Python only for the model (`giga.py`, embedded).
 
 ```sh
-make test                       # with a stand-in for the model, a few seconds
+make test                       # Go, relay and Swift, with a stand-in for the model, half a minute
 STENO_WAVS='<folder>/*.wav' STENO_SPEED=0 go test -run TestReal -v    # the real model (real_test.go)
 STENO_STATE=<scratch> STENO_PORT=8191 go run . serve                  # a scratch server
 make install && launchctl kickstart -k gui/$(id -u)/ai.semenov.steno  # the real one, 127.0.0.1:8190

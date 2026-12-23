@@ -7,5 +7,7 @@ install:
 
 test:
 	go vet ./... && go test -race ./...
+	cd relay && go vet ./...
+	tools/swift-test.sh
 
 .PHONY: install test

@@ -117,6 +117,9 @@ func (f *fixture) stream(r realRun, pcm []byte, speed float64) realRun {
 		if a.Error != "" {
 			f.Fatal(a.Error)
 		}
+		if a.Text == nil {
+			continue // it said how much it has
+		}
 		r.Texts = append(r.Texts, struct {
 			At   float64 `json:"at"`
 			Text string  `json:"text"`

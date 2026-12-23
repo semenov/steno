@@ -44,6 +44,8 @@ type liveSession struct {
 	keyHash string
 }
 
+const unknownKey = "This key isn't known, or was revoked"
+
 type apiError struct {
 	Error string `json:"error"`
 	Code  string `json:"code"`
@@ -76,7 +78,7 @@ func (sv *server) withApp(f func(http.ResponseWriter, *http.Request, *appInfo)) 
 		key, _ := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
 		app := sv.apps.byHash(keyHash(strings.TrimSpace(key)))
 		if app == nil {
-			answer(w, 401, apiError{"This key isn't known, or was revoked", "key"})
+			answer(w, 401, apiError{unknownKey, "key"})
 			return
 		}
 		f(w, r, app)
@@ -143,9 +145,32 @@ func (sv *server) tidyOnce() {
 	}
 }
 
-// ---- a stream ----
+// ---- the conversation, over a local WebSocket or through the relay (tunnel.go) ----
 
-type streamHello struct {
+// A wire carries messages both ways, in order.
+type wire interface {
+	read(ctx context.Context) (binary bool, b []byte, err error)
+	write(ctx context.Context, b []byte) error
+	ping(ctx context.Context) error
+	close(code string)
+}
+
+type localWire struct{ c *websocket.Conn }
+
+func (l localWire) read(ctx context.Context) (bool, []byte, error) {
+	kind, b, err := l.c.Read(ctx)
+	return kind == websocket.MessageBinary, b, err
+}
+func (l localWire) write(ctx context.Context, b []byte) error {
+	return l.c.Write(ctx, websocket.MessageText, b)
+}
+func (l localWire) ping(ctx context.Context) error { return l.c.Ping(ctx) }
+func (l localWire) close(code string)              { l.c.Close(websocket.StatusNormalClosure, code) }
+
+type hello struct {
+	Key     string   `json:"key"`     // through the relay; a local app has it in its request
+	Status  bool     `json:"status"`  // only asks
+	File    bool     `json:"file"`    // a whole file comes, of any format
 	Session string   `json:"session"` // to go on with after a lost connection
 	Terms   []any    `json:"terms"`   // "Tailscale" or {"write": "Claude", "heard": ["клод"]}
 	Gate    *bool    `json:"gate"`    // false: everything goes to the model, a quiet room too
@@ -154,12 +179,19 @@ type streamHello struct {
 
 type streamAnswer struct {
 	Session string  `json:"session,omitempty"`
-	Have    *int    `json:"have,omitempty"` // bytes of audio received so far
+	Have    *int    `json:"have,omitempty"` // bytes received so far
 	Text    *string `json:"text,omitempty"` // all of it, from the start
 	Final   bool    `json:"final,omitempty"`
+	Seconds float64 `json:"seconds,omitempty"`
+	Engine  string  `json:"engine,omitempty"`
 	Error   string  `json:"error,omitempty"`
 	Code    string  `json:"code,omitempty"`
 }
+
+const (
+	messageMost = 1 << 20
+	haveEvery   = 256 << 10 // how often steno says what it has; an app stays 1 MB ahead of it at most
+)
 
 func (sv *server) stream(w http.ResponseWriter, r *http.Request, app *appInfo) {
 	c, err := websocket.Accept(w, r, nil)
@@ -167,71 +199,48 @@ func (sv *server) stream(w http.ResponseWriter, r *http.Request, app *appInfo) {
 		return
 	}
 	defer c.CloseNow()
-	c.SetReadLimit(1 << 20)
-	ctx, cancel := context.WithCancel(r.Context())
+	c.SetReadLimit(messageMost)
+	sv.talk(r.Context(), localWire{c}, app)
+}
+
+// talk has one conversation: a stream, a file or a question. app is nil when it still has to show
+// its key, in the first message.
+func (sv *server) talk(ctx context.Context, c wire, app *appInfo) {
+	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	say := func(a streamAnswer) error {
 		b, _ := json.Marshal(a)
 		wctx, done := context.WithTimeout(ctx, 20*time.Second)
 		defer done()
-		return c.Write(wctx, websocket.MessageText, b)
+		return c.write(wctx, b)
 	}
 	refuse := func(why, code string) {
 		say(streamAnswer{Error: why, Code: code})
-		c.Close(websocket.StatusPolicyViolation, code)
+		c.close(code)
 	}
 
 	hctx, hdone := context.WithTimeout(ctx, 10*time.Second)
-	kind, b, err := c.Read(hctx)
+	binary, b, err := c.read(hctx)
 	hdone()
-	var hello streamHello
 	if err != nil {
 		return
 	}
-	if kind != websocket.MessageText || json.Unmarshal(b, &hello) != nil {
+	var h hello
+	if binary || json.Unmarshal(b, &h) != nil {
 		refuse("The first message must be JSON", "bad_request")
 		return
 	}
-	s, why, code := sv.session(app, hello)
-	if s == nil {
-		refuse(why, code)
-		return
-	}
-	changed, gone, have := s.attach()
-	defer s.detach(gone)
-	if say(streamAnswer{Session: s.id, Have: &have}) != nil {
-		return
-	}
-
-	go func() {
-		defer cancel()
-		for {
-			kind, b, err := c.Read(ctx)
-			if err != nil {
-				return
-			}
-			select {
-			case <-gone: // another connection feeds it now
-				return
-			default:
-			}
-			if kind == websocket.MessageBinary {
-				s.add(b)
-				continue
-			}
-			var m struct{ End, Drop bool }
-			json.Unmarshal(b, &m)
-			if m.Drop {
-				sv.forget(s.id)
-				s.drop("")
-				c.Close(websocket.StatusNormalClosure, "dropped")
-				return
-			}
-			if m.End {
-				s.end()
-			}
+	if app == nil {
+		if app = sv.apps.byHash(keyHash(h.Key)); app == nil {
+			refuse(unknownKey, "key")
+			return
 		}
-	}()
+	}
+	if h.Status {
+		say(streamAnswer{Engine: sv.engine.state()})
+		c.close("")
+		return
+	}
 	go func() { // notices a connection that died without a word
 		t := time.NewTicker(20 * time.Second)
 		defer t.Stop()
@@ -241,7 +250,7 @@ func (sv *server) stream(w http.ResponseWriter, r *http.Request, app *appInfo) {
 				return
 			case <-t.C:
 				pctx, done := context.WithTimeout(ctx, 15*time.Second)
-				err := c.Ping(pctx)
+				err := c.ping(pctx)
 				done()
 				if err != nil {
 					cancel()
@@ -250,14 +259,62 @@ func (sv *server) stream(w http.ResponseWriter, r *http.Request, app *appInfo) {
 			}
 		}
 	}()
+	if h.File {
+		sv.takeFile(ctx, cancel, c, app, h, say, refuse)
+		return
+	}
+
+	s, why, code := sv.session(app, h)
+	if s == nil {
+		refuse(why, code)
+		return
+	}
+	changed, gone, have := s.attach()
+	defer s.detach(gone)
+	if say(streamAnswer{Session: s.id, Have: &have}) != nil {
+		return
+	}
+	go func() {
+		defer cancel()
+		told := have
+		for {
+			binary, b, err := c.read(ctx)
+			if err != nil {
+				return
+			}
+			select {
+			case <-gone: // another connection feeds it now
+				return
+			default:
+			}
+			if binary {
+				if have := s.add(b); have-told >= haveEvery {
+					told = have
+					say(streamAnswer{Have: &have})
+				}
+				continue
+			}
+			var m struct{ End, Drop bool }
+			json.Unmarshal(b, &m)
+			if m.Drop {
+				sv.forget(s.id)
+				s.drop("")
+				c.close("dropped")
+				return
+			}
+			if m.End {
+				s.end()
+			}
+		}
+	}()
 
 	said := ""
 	for {
 		select {
-		case <-ctx.Done():
-			return
 		case <-gone:
 			refuse("Another connection took this session over", "taken")
+			return
+		case <-ctx.Done():
 			return
 		case <-changed:
 			s.mu.Lock()
@@ -270,25 +327,87 @@ func (sv *server) stream(w http.ResponseWriter, r *http.Request, app *appInfo) {
 				}
 			}
 		case <-s.done:
-			s.mu.Lock()
-			t, fail := s.text, s.fail
-			s.mu.Unlock()
-			if fail != "" {
-				code := "engine"
-				if s.dropped {
-					code = "dropped"
-				}
-				say(streamAnswer{Text: &t, Error: fail, Code: code})
-			} else if say(streamAnswer{Text: &t, Final: true}) != nil {
-				return // it may come back for it
+			a := s.outcome()
+			if say(a) == nil { // else it may come back for it
+				c.close(a.Code)
 			}
-			c.Close(websocket.StatusNormalClosure, "")
 			return
 		}
 	}
 }
 
-func (sv *server) session(app *appInfo, h streamHello) (s *liveSession, why, code string) {
+// outcome is what a session that's over came to.
+func (s *session) outcome() streamAnswer {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	t := s.text
+	a := streamAnswer{Text: &t, Seconds: float64(s.have) / bytesPerSec, Error: s.fail, Final: s.fail == ""}
+	if s.dropped {
+		a.Code = "dropped"
+	} else if s.fail != "" {
+		a.Code = "engine"
+	}
+	return a
+}
+
+// takeFile: the file comes in binary messages, then {"end": true}. A lost connection ends it.
+func (sv *server) takeFile(ctx context.Context, cancel func(), c wire, app *appInfo, h hello,
+	say func(streamAnswer) error, refuse func(why, code string)) {
+	terms, err := readTerms(h.Terms)
+	if err != nil {
+		refuse(err.Error(), "bad_request")
+		return
+	}
+	zero := 0
+	if say(streamAnswer{Have: &zero}) != nil {
+		return
+	}
+	pr, pw := io.Pipe()
+	defer pr.Close() // nobody reads any more: the writer below stops
+	go func() {
+		defer cancel()
+		have, told := 0, 0
+		for {
+			binary, b, err := c.read(ctx)
+			if err != nil {
+				pw.CloseWithError(errors.New("The connection was lost"))
+				return
+			}
+			if binary {
+				if have += len(b); have > fileMost {
+					pw.CloseWithError(errors.New("The file is larger than 4 GB"))
+				}
+				pw.Write(b)
+				if have-told >= haveEvery {
+					told = have
+					say(streamAnswer{Have: &told})
+				}
+				continue
+			}
+			var m struct{ End, Drop bool }
+			json.Unmarshal(b, &m)
+			if m.Drop {
+				return
+			}
+			if m.End {
+				pw.Close()
+			}
+		}
+	}()
+	s, err := sv.readFile(ctx, pr, app, terms)
+	if err != nil {
+		refuse(err.Error(), "audio")
+		return
+	}
+	if s == nil {
+		return
+	}
+	a := s.outcome()
+	say(a)
+	c.close(a.Code)
+}
+
+func (sv *server) session(app *appInfo, h hello) (s *liveSession, why, code string) {
 	sv.mu.Lock()
 	defer sv.mu.Unlock()
 	if h.Session != "" {
@@ -371,12 +490,26 @@ func (sv *server) transcribe(w http.ResponseWriter, r *http.Request, app *appInf
 		answer(w, 400, apiError{err.Error(), "bad_request"})
 		return
 	}
-	pcm, err := sv.decode(r.Context(), http.MaxBytesReader(w, r.Body, fileMost))
+	s, err := sv.readFile(r.Context(), http.MaxBytesReader(w, r.Body, fileMost), app, terms)
 	if err != nil {
-		if r.Context().Err() == nil {
-			answer(w, 400, apiError{err.Error(), "audio"})
-		}
+		answer(w, 400, apiError{err.Error(), "audio"})
+	} else if s == nil {
 		return
+	} else if a := s.outcome(); a.Error != "" {
+		answer(w, 503, apiError{a.Error, a.Code})
+	} else {
+		answer(w, 200, map[string]any{"text": *a.Text, "seconds": a.Seconds, "model": gigaModel})
+	}
+}
+
+// readFile gives the finished session of a file; nil: the app went away.
+func (sv *server) readFile(ctx context.Context, body io.Reader, app *appInfo, terms *termSet) (*session, error) {
+	pcm, err := sv.decode(ctx, body)
+	if ctx.Err() != nil {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
 	}
 	s := newSession(app.Name, 0, terms)
 	s.add(pcm)
@@ -384,15 +517,11 @@ func (sv *server) transcribe(w http.ResponseWriter, r *http.Request, app *appInf
 	go s.run(sv.engine, false, sv.keepDir(app))
 	select {
 	case <-s.done:
-	case <-r.Context().Done():
+		return s, nil
+	case <-ctx.Done():
 		s.drop("The app went away")
-		return
+		return nil, nil
 	}
-	if s.fail != "" {
-		answer(w, 503, apiError{s.fail, "engine"})
-		return
-	}
-	answer(w, 200, map[string]any{"text": s.text, "seconds": float64(len(pcm)) / bytesPerSec, "model": gigaModel})
 }
 
 // decode turns a file of any format into what the model hears. ffmpeg needs a real file: an .m4a

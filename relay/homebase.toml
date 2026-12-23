@@ -1,0 +1,10 @@
+# Settings for homebase: `homebase deploy` here. https://github.com/semenov/homebase
+# STENO_MACS, the IDs of the Macs it serves (`steno relay` shows this one's), is set on the server:
+# homebase env set STENO_MACS=<id> --prod
+
+name = "steno"
+
+[deploy]
+  server = "root@base.semenov.ai"
+  health = "/healthz"
+  memory = "64m"

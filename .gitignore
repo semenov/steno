@@ -1,2 +1,4 @@
 /steno
 .DS_Store
+/.build
+/.swiftpm

@@ -57,15 +57,17 @@ func nudge(ch chan struct{}) {
 }
 
 // add takes the next audio. At an hour the recording ends by itself, with its text.
-func (s *session) add(pcm []byte) {
+func (s *session) add(pcm []byte) (have int) {
 	s.mu.Lock()
 	if !s.ended {
 		s.pcm = append(s.pcm, pcm...)
 		s.have = len(s.pcm)
 		s.ended = s.gate != 0 && s.have >= sessionMost
 	}
+	have = s.have
 	s.mu.Unlock()
 	nudge(s.more)
+	return
 }
 
 func (s *session) end() {

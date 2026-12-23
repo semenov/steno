@@ -9,4 +9,7 @@ make install && steno install
 steno app add my-app     # prints the app's key
 ```
 
-[How apps talk to it](docs/protocol.md) · [how it recognizes](docs/recognition.md)
+For apps on other devices: a relay (`relay/`, deployed with homebase), then `steno relay wss://...`. It
+carries only what it can't read.
+
+[Swift package](swift/README.md) · [How apps talk to it](docs/protocol.md) · [how it recognizes](docs/recognition.md)
