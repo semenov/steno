@@ -27,6 +27,10 @@ recordings. Turned down there:
 - With files being read all the while (31 words): 0.56 s against 0.54, and 0.21 s from Stop.
 - Streams sent at once: ~70 times faster than speech. Files: ~90 times.
 
+Through the relay (`steno.semenov.ai`, both ends on this Mac, `RealTests.swift`): the same text, each
+piece 0.13 s later (0.09-0.19); the final text 0.2-0.4 s from Stop; connecting and a first answer
+~0.3 s; a 21 s file in 1.1-1.5 s. From a phone on mobile internet: not measured yet.
+
 ## Files are read differently
 
 The same loaded model can see a whole piece at once, not just 0.64 s ahead (`whole` in `giga.py`). Files

@@ -38,12 +38,12 @@ reasons and measurements are in `docs/`, read the topic's file before changing a
 ## Steps
 
 1. The local service, tested on the user's recordings. Done Dec 23.
-2. The relay and the Swift package. Built and tested on this Mac; to be deployed when the user agrees.
+2. The relay and the Swift package. Done Dec 23: `wss://steno.semenov.ai`,
+   not tried on an iPhone yet.
 3. One other app as the first client; ask the user which.
 4. Hegemon switches over last, as a task in its own chat.
 
-Open: the relay's address (`steno.semenov.ai` offered: the server's wildcard DNS covers it); the first
-client. steno has its own copy of the model (cloned from Hegemon's on Dec 23; the user agreed).
+Open: the first client. steno has its own copy of the model (cloned from Hegemon's on Dec 23; the user agreed).
 
 ## Working on it
 
@@ -56,5 +56,10 @@ STENO_STATE=<scratch> STENO_PORT=8191 go run . serve                  # a scratc
 make install && launchctl kickstart -k gui/$(id -u)/ai.semenov.steno  # the real one, 127.0.0.1:8190
 ```
 
-State: `~/Library/Application Support/steno` (`apps.json`, `giga.log`, `recordings/`). Log:
+The relay: `cd relay && homebase deploy` (the user's server; `STENO_MACS` is set there), then
+`curl https://steno.semenov.ai/healthz`: `macs` must be 1. A deploy cuts recordings for a second or
+two, the Swift client goes on by itself.
+
+State: `~/Library/Application Support/steno` (`apps.json`, `config.json`,
+`identity.json`: a new one makes all apps' links useless; `giga.log`, `recordings/`). Log:
 `~/Library/Logs/steno.log`. Commit after each finished change.
