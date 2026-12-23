@@ -40,10 +40,11 @@ reasons and measurements are in `docs/`, read the topic's file before changing a
 1. The local service, tested on the user's recordings. Done Dec 23.
 2. The relay and the Swift package. Done Dec 23: `wss://steno.semenov.ai`,
    not tried on an iPhone yet.
-3. One other app as the first client; ask the user which.
+3. The first client: Murmur (`~/Dev/murmur`), handed to its own chat on Dec 23. It should come back with
+   the numbers from a real iPhone.
 4. Hegemon switches over last, as a task in its own chat.
 
-Open: the first client. steno has its own copy of the model (cloned from Hegemon's on Dec 23; the user agreed).
+steno has its own copy of the model (cloned from Hegemon's on Dec 23; the user agreed).
 
 ## Working on it
 
