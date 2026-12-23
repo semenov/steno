@@ -41,7 +41,7 @@ reasons and measurements are in `docs/`, read the topic's file before changing a
 2. The relay and the Swift package. Done Dec 23: `wss://steno.semenov.ai`.
 3. The first client: Murmur (`~/Dev/murmur`), done in its own chat on Dec 23; the user
    tried it on their iPhone and is content.
-4. Hegemon switches over last, as a task in its own chat.
+4. Hegemon switches over last: handed to its own chat on Dec 23.
 
 steno has its own copy of the model (cloned from Hegemon's on Dec 23; the user agreed).
 
