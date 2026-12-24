@@ -44,8 +44,8 @@ reasons and measurements are in `docs/`, read the topic's file before changing a
    tried it on their iPhone and is content.
 4. Hegemon switches over last: handed to its own chat on Dec 23.
 
-5. One command installs it on another person's Mac (`docs/install.md`): built Dec 24, nothing
-   published. Hegemon's button for it is made in Hegemon's chat.
+5. One command installs it on another person's Mac (`docs/install.md`): built Dec 24,
+   0.1.0 is published in the repo's releases. Hegemon's button for it is made in Hegemon's chat.
 
 steno has its own copy of the model (cloned from Hegemon's on Dec 23; the user agreed).
 
@@ -72,4 +72,5 @@ The user's copy of the model was put in by hand (no `runtime.json` in `gigaam/`)
 State: `~/Library/Application Support/steno` (`apps.json`, `config.json`,
 `identity.json`: a new one makes all apps' links useless; `giga.log`, `recordings/`). Log:
 `~/Library/Logs/steno.log`. Commit after each finished change and push
-(`origin`, github.com/semenov/steno, private).
+(`origin`, github.com/semenov/steno, **public** since Dec 24: no keys, and nothing the user
+said in a recording or a chat, in files or commit messages).

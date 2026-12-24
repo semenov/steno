@@ -1,11 +1,11 @@
 # Installing
 
 One command puts everything on a Mac that has neither the sources nor Go, uv, ffmpeg, git or
-Homebrew. No password, no questions. Built Dec 24, 2026; **nothing is published yet**, so `<base>` below
-is an address the user still has to choose (`releases` in `update.go`, `STENO_BASE` for `tools/release.sh`).
+Homebrew. No password, no questions. Built Dec 24, 2026; the files are in
+the repository's releases, open to all (the user's decision; `releases` in `update.go`).
 
 ```sh
-curl -fsSL <base>/install.sh | sh -s -- --json --app hegemon --key-file ~/.config/hegemon/steno.key
+curl -fsSL https://github.com/semenov/steno/releases/latest/download/install.sh | sh -s -- --json --app hegemon --key-file ~/.config/hegemon/steno.key
 ```
 
 The script fetches the program (3.4 MB), checks its SHA-256 and runs `steno setup` with the options given.
@@ -121,8 +121,8 @@ A new version of a package or model: `tools/runtime-lock.py` (change `ID` too), 
 
 `tools/release.sh 0.1.0` makes `dist/`: `steno-macos-arm64.zip`, `install.sh`, `latest.json`; and prints the
 command that publishes them. To try one without publishing: `STENO_BASE=http://127.0.0.1:8193`, serve `dist/` there,
-and run with `STENO_STATE`, `STENO_PORT` and `STENO_RELEASES` set. The repository is private, so its own releases can't be
-downloaded by others: it's opened, or the files go to a public one.
+and run with `STENO_STATE`, `STENO_PORT` and `STENO_RELEASES` set. Publish only when the
+user agrees: every installed steno sees the newest release.
 
 **Apple.** For this way neither a certificate nor notarization is needed: macOS checks a program only if it
 came through a browser or the like (the quarantine mark), and `curl` and steno leave none. Go's own signature is enough to

@@ -10,8 +10,11 @@ make install && steno setup      # the model and its Python, 660 MB to download,
 steno app add my-app             # prints the app's key
 ```
 
-Without the sources it's one command, no Homebrew, uv, ffmpeg or password: [installing](docs/install.md)
-(nothing is published yet).
+Without the sources it's one command, no Homebrew, uv, ffmpeg or password ([more](docs/install.md)):
+
+```sh
+curl -fsSL https://github.com/semenov/steno/releases/latest/download/install.sh | sh
+```
 
 For apps on other devices: a relay (`relay/`, deployed with homebase), then `steno relay wss://...`. It
 carries only what it can't read.
