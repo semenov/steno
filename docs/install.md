@@ -108,7 +108,7 @@ Not tried: a Mac other than this one, 8 GB of memory, macOS 14-26. macOS 14 is w
 - **Not uv either, though it was used before.** steno downloads what uv would: a standalone Python, 21 wheels and the
   model, each named in `runtime/runtime.json` with its size and SHA-256. So progress is in bytes, a stopped
   file goes on, nothing changes under us, and git (which opens a window on a new Mac) isn't called. gigaam and
-  antlr4 have no wheels: ours are inside the program (`runtime/*.whl`, MIT and BSD, licences within).
+  antlr4 have no wheels: ours are inside the program (`runtime/*.whl`, MIT and BSD, installed with their licences).
   onnx and onnxruntime are left out: gigaam imports them only to export models.
 - **ffmpeg isn't needed.** Dictation never used it. Files are read by macOS's `afconvert` when there's no
   ffmpeg (`decode.go`): wav, mp3, m4a, flac, ogg, aiff, caf, mp4, mov. Only .webm and .mkv want ffmpeg.

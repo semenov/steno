@@ -364,12 +364,17 @@ func (m manifest) unpackAll(ctx context.Context, dir string, progress func(done,
 	}
 	own, _ := runtimeFS.ReadDir("runtime")
 	for _, e := range own { // the two that nobody has as a wheel
-		if !strings.HasSuffix(e.Name(), ".whl") {
-			continue
-		}
 		b, err := runtimeFS.ReadFile("runtime/" + e.Name())
 		if err != nil {
 			return err
+		}
+		if strings.HasSuffix(e.Name(), ".txt") { // a license its wheel lacks
+			if _, err := put(packages, e.Name(), 0o644, bytes.NewReader(b)); err != nil {
+				return err
+			}
+		}
+		if !strings.HasSuffix(e.Name(), ".whl") {
+			continue
 		}
 		z, err := zip.NewReader(bytes.NewReader(b), int64(len(b)))
 		if err == nil {

@@ -144,7 +144,7 @@ func TestRuntime(t *testing.T) {
 		t.Fatal(err)
 	}
 	packages := filepath.Join(dir, "venv/lib/python3.12/site-packages")
-	for _, p := range []string{"torch/__init__.py", "more.py", "gigaam/streaming.py", "antlr4/__init__.py"} {
+	for _, p := range []string{"torch/__init__.py", "more.py", "gigaam/streaming.py", "antlr4/__init__.py", "antlr4-LICENSE.txt"} {
 		if !exists(filepath.Join(packages, p)) {
 			t.Error("no", p)
 		}
