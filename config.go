@@ -10,6 +10,8 @@ import (
 // config.json in the state folder.
 type config struct {
 	Relay string `json:"relay,omitempty"` // wss://...; without it steno is for this Mac only
+	// How long the model stays in memory after the last recording; without it, 3 hours (gigaIdle).
+	IdleMinutes int `json:"idle_minutes,omitempty"`
 }
 
 func loadConfig(state string) (c config, err error) {

@@ -9,10 +9,9 @@ import (
 	"net"
 	"net/http"
 	"os"
-	"os/exec"
 	"os/signal"
 	"path/filepath"
-	"strconv"
+	"slices"
 	"strings"
 	"syscall"
 	"time"
@@ -20,57 +19,35 @@ import (
 
 const usage = `steno: speech recognition on this Mac, for your own apps
 
-  steno serve                    run the service, on 127.0.0.1:8190
-  steno install | uninstall      run it in the background, from login on
+  steno check                    will it do on this Mac, and what does it take
+  steno setup                    install all of it, or go on with a stopped installation
+        [--app <name> --key-file <file>]   and let an app in, its key in that file
+  steno status                   is it installed, does it run, which version
+  steno update [--check]         go over to the latest version
+  steno remove --yes             delete all of it: service, model, keys, recordings
+        these five take --json, for an app that runs them (docs/install.md)
+  steno version
+
+  steno serve                    run the service here, on 127.0.0.1:8190
+  steno install | uninstall      only the background service, from login on
   steno app add <name>           let an app in; prints its key and its link, once
+        [--key-file <file>]      or puts the key in a file, if a good one isn't there
   steno app list
   steno app revoke <name>        its key stops working at once
   steno app keep <name> on|off   keep its recordings on this Mac (off at first)
   steno relay [wss://... | off]  reach this Mac from outside through a relay (then restart steno)
 `
 
-const agentLabel = "ai.semenov.steno"
-
-var homeDir, _ = os.UserHomeDir()
-
-func appSupport(name string) string {
-	return filepath.Join(homeDir, "Library", "Application Support", name)
-}
-
-// STENO_STATE and STENO_PORT are for scratch servers and tests.
-func stateDir() string {
-	if d := os.Getenv("STENO_STATE"); d != "" {
-		return d
-	}
-	return appSupport("steno")
-}
-
-func port() string {
-	if p := os.Getenv("STENO_PORT"); p != "" {
-		return p
-	}
-	return "8190"
-}
-
-// installedGiga is the folder with GigaAM: this state's own, else the real steno's, else
-// Hegemon's, which is only ever read.
-func installedGiga() string {
-	for _, d := range []string{filepath.Join(stateDir(), "gigaam"), filepath.Join(appSupport("steno"), "gigaam")} {
-		if _, err := os.Stat(filepath.Join(d, "venv", "bin", "python")); err == nil {
-			return d
-		}
-	}
-	return filepath.Join(appSupport("hegemon"), "gigaam")
-}
-
 func newEngine() *engine {
 	d := installedGiga()
-	return &engine{python: filepath.Join(d, "venv", "bin", "python"), models: filepath.Join(d, "models"), dir: stateDir(), stall: gigaStall}
+	return &engine{python: gigaPython(d), models: filepath.Join(d, "models"), dir: stateDir(), stall: gigaStall, idle: gigaIdle}
 }
 
 func main() {
 	if err := run(os.Args[1:]); err != nil {
-		fmt.Fprintln(os.Stderr, "steno:", err)
+		if err != errReported {
+			fmt.Fprintln(os.Stderr, "steno:", err)
+		}
 		os.Exit(1)
 	}
 }
@@ -80,13 +57,23 @@ func run(args []string) error {
 	if len(args) > 0 && args[0] == "relay" {
 		return relayCommand(args[1:])
 	}
+	if len(args) > 0 {
+		if known, ok := setupCommands[args[0]]; ok {
+			return setupLike(args[0], args[1:], known)
+		}
+	}
 	switch strings.Join(args[:min(2, len(args))], " ") {
+	case "version", "--version":
+		fmt.Println(version)
+		return nil
 	case "serve":
 		return serve()
 	case "install":
 		return install()
 	case "uninstall":
-		exec.Command("launchctl", "bootout", "gui/"+strconv.Itoa(os.Getuid())+"/"+agentLabel).Run()
+		if err := stopAgent(); err != nil {
+			return err
+		}
 		return os.Remove(agentPath())
 	case "app list":
 		list, err := apps.all()
@@ -99,6 +86,9 @@ func run(args []string) error {
 		}
 		return err
 	case "app add":
+		if len(args) == 5 && args[3] == "--key-file" {
+			return apps.ensure(args[2], args[4])
+		}
 		if len(args) == 3 {
 			key, err := apps.add(args[2])
 			if err != nil {
@@ -124,6 +114,55 @@ func run(args []string) error {
 		}
 	}
 	return errors.New("usage\n\n" + usage)
+}
+
+// The commands an app runs, and their options: true, with a value.
+var setupCommands = map[string]map[string]bool{
+	"check":  {"json": false},
+	"setup":  {"json": false, "app": true, "key-file": true},
+	"status": {"json": false},
+	"update": {"json": false, "check": false},
+	"remove": {"json": false, "yes": false},
+}
+
+func setupLike(name string, args []string, known map[string]bool) error {
+	r := newReporter(slices.Contains(args, "--json"))
+	o, err := options(args, known)
+	_, yes := o["yes"]
+	_, check := o["check"]
+	if err == nil {
+		switch name {
+		case "check":
+			err = checkCommand(r)
+		case "setup":
+			err = setupCommand(r, o["app"], o["key-file"])
+		case "status":
+			err = statusCommand(r)
+		case "update":
+			err = updateCommand(r, check)
+		case "remove":
+			err = removeCommand(r, yes)
+		}
+	}
+	if err == nil || err == errReported {
+		return err
+	}
+	return r.failed(err)
+}
+
+// install is only the service, for a steno from the sources.
+func install() error {
+	if _, err := placeProgram(); err != nil {
+		return err
+	}
+	if err := stopAgent(); err != nil {
+		return err
+	}
+	if err := startAgent(); err != nil {
+		return err
+	}
+	fmt.Println("steno runs in the background now, and from login on. Log: " + logPath())
+	return nil
 }
 
 func relayCommand(args []string) error {
@@ -169,6 +208,9 @@ func serve() error {
 	if err != nil {
 		return err
 	}
+	if conf.IdleMinutes > 0 {
+		e.idle = time.Duration(conf.IdleMinutes) * time.Minute
+	}
 	if conf.Relay != "" {
 		id, err := loadIdentity(stateDir())
 		if err != nil {
@@ -182,49 +224,10 @@ func serve() error {
 		sv.close()
 		h.Close()
 	}()
-	log.Printf("steno on %s, GigaAM from %s", ln.Addr(), installedGiga())
+	log.Printf("steno %s on %s, GigaAM from %s", version, ln.Addr(), installedGiga())
 	err = h.Serve(ln)
 	if errors.Is(err, http.ErrServerClosed) {
 		return nil
 	}
 	return err
-}
-
-func agentPath() string {
-	return filepath.Join(homeDir, "Library", "LaunchAgents", agentLabel+".plist")
-}
-
-func install() error {
-	self, err := os.Executable()
-	if err != nil {
-		return err
-	}
-	logs := filepath.Join(homeDir, "Library", "Logs", "steno.log")
-	esc := strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;").Replace
-	plist := fmt.Sprintf(`<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0">
-<dict>
-  <key>Label</key><string>%s</string>
-  <key>ProgramArguments</key><array><string>%s</string><string>serve</string></array>
-  <key>RunAtLoad</key><true/>
-  <key>KeepAlive</key><true/>
-  <key>ProcessType</key><string>Interactive</string>
-  <key>EnvironmentVariables</key><dict><key>PATH</key><string>/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin</string></dict>
-  <key>StandardOutPath</key><string>%s</string>
-  <key>StandardErrorPath</key><string>%s</string>
-</dict>
-</plist>
-`, agentLabel, esc(self), esc(logs), esc(logs))
-	if err := os.WriteFile(agentPath(), []byte(plist), 0o644); err != nil {
-		return err
-	}
-	uid := "gui/" + strconv.Itoa(os.Getuid())
-	exec.Command("launchctl", "bootout", uid+"/"+agentLabel).Run()
-	time.Sleep(time.Second) // it says it's gone before it is
-	if out, err := exec.Command("launchctl", "bootstrap", uid, agentPath()).CombinedOutput(); err != nil {
-		return fmt.Errorf("launchctl: %v %s", err, out)
-	}
-	fmt.Println("steno runs in the background now, and from login on. Log: " + logs)
-	return nil
 }

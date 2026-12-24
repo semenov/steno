@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strings"
 	"syscall"
 	"time"
 )
@@ -74,14 +75,54 @@ func keyHash(key string) string {
 	return hex.EncodeToString(h[:])
 }
 
+const badName = "a name is small letters, digits and dashes, 40 at most"
+
+func newKey() string {
+	b := make([]byte, 32)
+	rand.Read(b)
+	return "steno_" + base64.RawURLEncoding.EncodeToString(b)
+}
+
+// ensure has the app's key in a file only its user can read. A good one that's there stays, so it
+// can be asked for any number of times; else there's a new one, and the app's old one is no more.
+func (l appList) ensure(name, file string) error {
+	if !appName.MatchString(name) {
+		return coded("usage", badName)
+	}
+	if b, err := os.ReadFile(file); err == nil {
+		if a := l.byHash(keyHash(strings.TrimSpace(string(b)))); a != nil && a.Name == name {
+			return nil
+		}
+	}
+	if err := os.MkdirAll(filepath.Dir(file), 0o700); err != nil {
+		return err
+	}
+	key := newKey()
+	os.Remove(file + ".new")
+	if err := os.WriteFile(file+".new", []byte(key+"\n"), 0o600); err != nil {
+		return err
+	}
+	if err := l.change(func(apps []appInfo) ([]appInfo, error) {
+		for i := range apps {
+			if apps[i].Name == name {
+				apps[i].KeyHash = keyHash(key)
+				return apps, nil
+			}
+		}
+		return append(apps, appInfo{Name: name, KeyHash: keyHash(key), Added: time.Now().Truncate(time.Second)}), nil
+	}); err != nil {
+		os.Remove(file + ".new")
+		return err
+	}
+	return os.Rename(file+".new", file)
+}
+
 // add gives the new app's key, shown this once.
 func (l appList) add(name string) (key string, err error) {
 	if !appName.MatchString(name) {
-		return "", errors.New("a name is small letters, digits and dashes, 40 at most")
+		return "", errors.New(badName)
 	}
-	b := make([]byte, 32)
-	rand.Read(b)
-	key = "steno_" + base64.RawURLEncoding.EncodeToString(b)
+	key = newKey()
 	return key, l.change(func(apps []appInfo) ([]appInfo, error) {
 		if slices.ContainsFunc(apps, func(a appInfo) bool { return a.Name == name }) {
 			return nil, fmt.Errorf("there is %s already; revoke it first for a new key", name)

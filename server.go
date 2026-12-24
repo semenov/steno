@@ -19,6 +19,7 @@ import (
 
 // What apps talk to, on 127.0.0.1 only; docs/protocol.md has it for whoever writes a client.
 //
+//	GET  /v1/version      which steno this is; needs no key
 //	GET  /v1/status       is it there, is the model loaded
 //	GET  /v1/stream       a WebSocket: audio in, the growing text out
 //	POST /v1/transcribe   a whole file of any format → its text
@@ -65,8 +66,11 @@ func newServer(state string, e *engine) *server {
 func (sv *server) handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /v1/status", sv.withApp(func(w http.ResponseWriter, r *http.Request, app *appInfo) {
-		answer(w, 200, map[string]any{"ok": true, "app": app.Name, "model": gigaModel, "engine": sv.engine.state()})
+		answer(w, 200, map[string]any{"ok": true, "app": app.Name, "model": gigaModel, "engine": sv.engine.state(), "version": version})
 	}))
+	mux.HandleFunc("GET /v1/version", func(w http.ResponseWriter, r *http.Request) { // for `steno status`, without a key
+		answer(w, 200, map[string]string{"steno": version})
+	})
 	mux.HandleFunc("GET /v1/stream", sv.withApp(sv.stream))
 	mux.HandleFunc("POST /v1/transcribe", sv.withApp(sv.transcribe))
 	return mux
@@ -542,7 +546,7 @@ func (sv *server) decode(ctx context.Context, body io.Reader) ([]byte, error) {
 	}
 	bin, err := exec.LookPath("ffmpeg")
 	if err != nil {
-		return nil, errors.New("ffmpeg isn't installed (brew install ffmpeg)")
+		return decodeWithMac(ctx, f.Name())
 	}
 	cmd := exec.CommandContext(ctx, bin, "-nostdin", "-v", "error", "-protocol_whitelist", "file", "-i", f.Name(),
 		"-vn", "-ac", "1", "-ar", "16000", "-f", "s16le", "pipe:1")
@@ -563,7 +567,7 @@ func (sv *server) decode(ctx context.Context, body io.Reader) ([]byte, error) {
 	}
 	err = cmd.Wait()
 	if long {
-		return nil, errors.New("The recording is longer than 4 hours")
+		return nil, errTooLong
 	}
 	if err != nil || len(pcm) == 0 {
 		log.Printf("ffmpeg: %v %s", err, errs.String())

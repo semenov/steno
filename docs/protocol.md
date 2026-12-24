@@ -6,8 +6,10 @@ with `steno app add <name>` and shown once. Without a known one: 401. Errors are
 
 ## GET /v1/status
 
-`{"ok": true, "app": "murmur", "model": "GigaAM-v4-rnnt", "engine": "ready"}`; the engine can also be
+`{"ok": true, "app": "murmur", "model": "GigaAM-v4-rnnt", "engine": "ready", "version": "0.1.0"}`; the engine can also be
 `asleep` or `loading` (it loads in 2-4 s by itself; audio sent meanwhile isn't lost).
+
+`GET /v1/version` needs no key: `{"steno": "0.1.0"}`.
 
 ## GET /v1/stream, a WebSocket
 
@@ -51,7 +53,7 @@ Mac for a sign of life every 5 s and whenever an app connects, so a sleeping Mac
 
 ## POST /v1/transcribe
 
-The body is the file, any format ffmpeg reads, video too; up to 4 GB and 4 hours. Terms, if any, are a
+The body is the file, any format ffmpeg reads, video too (without ffmpeg: what macOS reads, so no .webm or .mkv); up to 4 GB and 4 hours. Terms, if any, are a
 JSON list in the `Steno-Terms` header (escape non-ASCII as \uXXXX). The answer:
 `{"text": "...", "seconds": 61.2, "model": "..."}`, an hour's recording in under a minute. Codes: `audio`, `engine`,
 `bad_request`. An app that hangs up cancels it.

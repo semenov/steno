@@ -4,7 +4,7 @@
 
 Sber's GigaAM v4 (`v4_rnnt`, streaming, 640 ms of future context), free, on this Mac's graphics chip, in
 a Python process (`giga.py`, run by `giga.go`): ~2 GB, loaded by the first recording, ended after 3
-idle hours. If the process dies or gives no answer for 15 s, a new one hears the whole recording again
+idle hours (`idle_minutes` in `config.json`; new installations have 15). If the process dies or gives no answer for 15 s, a new one hears the whole recording again
 and goes on, the shown text staying meanwhile; after a second failure the app gets `engine`. There is
 no Whisper here, unlike in Hegemon: it would be another 1 GB and a text that rewrites itself.
 

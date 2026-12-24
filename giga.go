@@ -38,9 +38,9 @@ type gigaMsg struct {
 }
 
 type engine struct {
-	python, models string // read only: they may be another project's (paths.go)
+	python, models string // read only: they may be another project's (place.go)
 	dir            string // ours: the script and the log
-	stall          time.Duration
+	stall, idle    time.Duration
 
 	mu     sync.Mutex
 	now    *gigaProc
@@ -73,7 +73,7 @@ func (e *engine) get() (*gigaProc, error) {
 		return e.now, nil
 	}
 	if _, err := os.Stat(e.python); err != nil {
-		return nil, fmt.Errorf("GigaAM isn't installed (tools/giga-setup.sh): %w", err)
+		return nil, fmt.Errorf("GigaAM isn't installed (steno setup): %w", err)
 	}
 	if err := os.MkdirAll(e.dir, 0o700); err != nil {
 		return nil, err
@@ -199,7 +199,7 @@ func (e *engine) watch(p *gigaProc) {
 			limit = gigaLoadLimit
 		}
 		stuck := p.owed > 0 && still > limit
-		idle := len(p.subs) == 0 && still > gigaIdle
+		idle := len(p.subs) == 0 && e.idle > 0 && still > e.idle
 		p.mu.Unlock()
 		if (stuck || idle) && e.now == p {
 			e.now = nil

@@ -3,7 +3,7 @@
 BIN ?= $(HOME)/.local/bin/steno
 
 install:
-	go build -o $(BIN).new . && mv -f $(BIN).new $(BIN)
+	go build -ldflags "-X main.version=dev-$$(git rev-parse --short HEAD)" -o $(BIN).new . && mv -f $(BIN).new $(BIN)
 
 test:
 	go vet ./... && go test -race ./...

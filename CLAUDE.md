@@ -6,6 +6,7 @@ reasons and measurements are in `docs/`, read the topic's file before changing a
 
 - `docs/recognition.md`: GigaAM, the voice gate, terms, files; what was measured and turned down.
 - `docs/protocol.md`: how apps talk to steno, on the Mac and through the relay (`tunnel.go`, `relay/`).
+- `docs/install.md`: installing on anybody's Mac with one command, its output for apps, releases.
 - `swift/README.md`: the Swift package.
 
 ## Decided with the user
@@ -43,6 +44,9 @@ reasons and measurements are in `docs/`, read the topic's file before changing a
    tried it on their iPhone and is content.
 4. Hegemon switches over last: handed to its own chat on Dec 23.
 
+5. One command installs it on another person's Mac (`docs/install.md`): built Dec 24, nothing
+   published. Hegemon's button for it is made in Hegemon's chat.
+
 steno has its own copy of the model (cloned from Hegemon's on Dec 23; the user agreed).
 
 ## Working on it
@@ -53,12 +57,17 @@ Go, no framework, one package; Python only for the model (`giga.py`, embedded).
 make test                       # Go, relay and Swift, with a stand-in for the model, half a minute
 STENO_WAVS='<folder>/*.wav' STENO_SPEED=0 go test -run TestReal -v    # the real model (real_test.go)
 STENO_STATE=<scratch> STENO_PORT=8191 go run . serve                  # a scratch server
+tools/release.sh 0.1.0                                                # a release in dist/, publishes nothing
 make install && launchctl kickstart -k gui/$(id -u)/ai.semenov.steno  # the real one, 127.0.0.1:8190
 ```
 
 The relay: `cd relay && homebase deploy` (the user's server; `STENO_MACS` is set there), then
 `curl https://steno.semenov.ai/healthz`: `macs` must be 1. A deploy cuts recordings for a second or
 two, the Swift client goes on by itself.
+
+`STENO_STATE` moves everything: the state, the program, launchd's label, the plist and the log. Without
+it `steno setup`, `install`, `update` and `remove` are about the user's real steno: never try them so.
+The user's copy of the model was put in by hand (no `runtime.json` in `gigaam/`): `setup` leaves it alone.
 
 State: `~/Library/Application Support/steno` (`apps.json`, `config.json`,
 `identity.json`: a new one makes all apps' links useless; `giga.log`, `recordings/`). Log:
