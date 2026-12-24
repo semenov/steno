@@ -33,7 +33,8 @@ else
 fi
 
 SHA=$(shasum -a 256 dist/steno-macos-arm64.zip | cut -d ' ' -f 1)
-URL="$BASE/steno-macos-arm64.zip"
+# On GitHub, this version's own address: "latest" may become another one between two downloads.
+URL="$(echo "$BASE" | sed "s|/releases/latest/download$|/releases/download/v$V|")/steno-macos-arm64.zip"
 sed -e "s|@BASE@|$BASE|g" -e "s|@VERSION@|$V|" -e "s|@URL@|$URL|" -e "s|@SHA256@|$SHA|" packaging/install.sh > dist/install.sh
 printf '{"version": "%s", "url": "%s", "size": %s, "sha256": "%s"}\n' "$V" "$URL" "$(stat -f %z dist/steno-macos-arm64.zip)" "$SHA" > dist/latest.json
 rm dist/steno
