@@ -7,6 +7,7 @@ reasons and measurements are in `docs/`, read the topic's file before changing a
 - `docs/recognition.md`: GigaAM, the voice gate, terms, files; what was measured and turned down.
 - `docs/protocol.md`: how apps talk to steno, on the Mac and through the relay (`tunnel.go`, `relay/`).
 - `docs/install.md`: installing on anybody's Mac with one command, its output for apps, releases.
+- `docs/models.md`: other streaming models, open and paid, by published numbers (Dec 25), not our tests.
 - `swift/README.md`: the Swift package.
 
 ## Decided with the user
