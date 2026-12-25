@@ -85,10 +85,44 @@ Prices of streaming, $ an hour:
   0.30 (a special offer, usually 0.40); Cartesia Ink-2 0.40 on the Scale plan.
 - By Artificial Analysis: Qwen-Audio-4 0.04; Meta Muse 0.18; Grok 0.20; Gemini Transcribe Live 1 0.38.
 
-**Russian**: no independent comparison of streaming was found. Soniox has Russian in real time, without
-numbers. On files, not streaming (Smolevich, a small set): ElevenLabs Scribe v3 1.0% of errors, Deepgram
-Nova-3 4.1%, AssemblyAI STT-3.7 5.1%. ElevenLabs Scribe v3 Live was tried in Hegemon and turned down
+Qwen-Audio-4-ASR-Streaming-Preview, the first in Artificial Analysis's table, wasn't in the documentation of
+Alibaba Cloud Model Studio on Dec 25. What's there is `qwen-audio-3.1-asr-flash-streaming`: Singapore and
+Beijing, Russian and English, $0.93 per million input tokens and $0.70 per million output tokens, the first
+million free in Singapore (prices from a retelling of the page: check them again). No open weights were found.
+
+## Russian, mostly paid
+
+Errors in words, in %. Each source has its own recordings: compare only within one.
+
+**Live streaming.** The only numbers found are TypeWhisper's (PR #17, Nov 3, 2026; Common Voice, FLEURS, RuLS,
+noise; how many of the clips are Russian isn't said): Soniox stt-rt-v6 5.4, v5 6.3. TypeWhisper ships Soniox
+plugins itself, so it isn't quite a bystander. ElevenLabs Scribe v3 Live was tried in Hegemon and turned down
 ([recognition.md](recognition.md)).
+
+**Files, not streaming:**
+
+- TypeWhisper, the same PR: Soniox async v6 4.5, Reson8 Rumble-2-Flash 10.8. The source doesn't say in which
+  mode: GPT-4o Transcribe 4.7, Groq whisper-large-v3-turbo 6.7, Parakeet Ultra on a Mac 7.1.
+- Egor Sokolov (Oct 2026), dictation about IT in Russian with English words, one author's closed set, the best of
+  the settings: OpenAI gpt-transcribe 4.65, gpt-4o-mini-transcribe 5.71, gpt-4o-transcribe 6.29, Google Chirp 3
+  7.85, Deepgram Nova-3 10.30, GigaAM v3 E2E CTC 20.49. steno has GigaAM v4 and its own list of terms, which
+  isn't in that test.
+- vakovalskii (Aug 2026; the author has a gateway of their own with GigaAM):
+
+  | | FLEURS | Audiobooks | Spontaneous speech (20 recordings) |
+  |---|---|---|---|
+  | GigaAM v3 | 4.50 | 6.57 | 6.95 |
+  | Deepgram Nova-3 | 6.55 | 8.88 | 7.12 |
+
+- Smolevich, a small set: ElevenLabs Scribe v3 1.0, Deepgram Nova-3 4.1, AssemblyAI STT-3.7 5.1.
+- AssemblyAI's own claim: STT-3.7 4.6, on a set it doesn't name.
+
+**Russian services:**
+
+- Yandex SpeechKit, streaming: 0.1626 ₽ per 15 s with VAT, that is 0.65 ₽ a minute. No reliable numbers on
+  accuracy were found.
+- SaluteSpeech (Sber): by its page of prices, the API worked until Nov 30, 2026, packages haven't been sold to
+  private persons since July 15, and the models are moving to cloud.ru.
 
 ## Sources
 
@@ -113,6 +147,10 @@ Comparisons:
 - https://artificialanalysis.ai/speech-to-text/streaming
 - https://github.com/pipecat-ai/stt-benchmark
 - https://github.com/Smolevich/stt-benchmarks
+- https://github.com/TypeWhisper/typewhisper-benchmark/pull/17
+- https://egorsokolov.ru/ai/asr-leaderboard/
+- https://github.com/vakovalskii/stt-ru-benchmark
+- https://www.assemblyai.com/blog/assemblyai-stt-3-7-research
 
 Prices and languages:
 - https://soniox.com/pricing
@@ -122,3 +160,7 @@ Prices and languages:
 - https://www.assemblyai.com/pricing
 - https://www.speechmatics.com/pricing
 - https://cartesia.ai/pricing
+- https://aistudio.yandex.ru/docs/ru/speechkit/pricing.html
+- https://developers.sber.ru/docs/ru/salutespeech/tariffs/legal-tariffs
+- https://www.alibabacloud.com/help/en/model-studio/qwen-real-time-speech-recognition
+- https://www.alibabacloud.com/help/en/model-studio/model-pricing
