@@ -94,7 +94,8 @@ million free in Singapore (prices from a retelling of the page: check them again
 
 Errors in words, in %. Each source has its own recordings: compare only within one.
 
-**Live streaming.** The only numbers found are TypeWhisper's (PR #17, Nov 3, 2026; Common Voice, FLEURS, RuLS,
+**Live streaming** (open models are in the FLEURS table above). For paid services the only numbers found are
+TypeWhisper's (PR #17, Nov 3, 2026; Common Voice, FLEURS, RuLS,
 noise; how many of the clips are Russian isn't said): Soniox stt-rt-v6 5.4, v5 6.3. TypeWhisper ships Soniox
 plugins itself, so it isn't quite a bystander. ElevenLabs Scribe v3 Live was tried in Hegemon and turned down
 ([recognition.md](recognition.md)).
