@@ -8,6 +8,9 @@ final class StenoLabViewModel: ObservableObject {
     @Published var applyTerms: Bool = true
     @Published var useVoiceGate: Bool = true
 
+    @Published var tick = LabClock.now
+    @Published var started = LabClock.now
+    @Published var lastTest = ""
     @Published var statusText: String = "Готов к загрузке модели"
     @Published var isLoadingModel: Bool = false
     @Published var isRecording: Bool = false
@@ -38,9 +41,11 @@ final class StenoLabViewModel: ObservableObject {
         guard !didStartOnce else { return }
         didStartOnce = true
 
+        started = LabClock.start
         timer = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { [weak self] _ in
             Task { @MainActor [weak self] in
                 guard let self else { return }
+                self.tick = LabClock.now
                 self.memoryMB = SystemMetrics.memoryFootprintMB()
                 self.thermalText = SystemMetrics.thermalRussian(ProcessInfo.processInfo.thermalState)
                 if self.isRecording {
@@ -49,24 +54,38 @@ final class StenoLabViewModel: ObservableObject {
             }
         }
 
-        if CommandLine.arguments.contains("-autobench") {
+        if CommandLine.arguments.contains("-fpProbe") {
+            selectedVariant = .fp16
+            selectedCompute = CommandLine.arguments.contains("-gpuFirst") ? .gpu : .ane
+            isBenchmarking = true
+            let probe = FPProbe(first: selectedCompute)
+            Task {
+                do {
+                    try await probe.run { self.statusText = $0 }
+                    lastTest = String(format: "Тест завершён за %.1f с", LabClock.now - started)
+                    isBenchmarking = false
+                    reloadModel()
+                } catch {
+                    isBenchmarking = false
+                    statusText = error.localizedDescription
+                    try? probe.log("error", ["message": error.localizedDescription])
+                }
+            }
+        } else if CommandLine.arguments.contains("-autobench") {
             startBenchmark()
         } else {
-            if GigaAuxWeights.findModelURL(variant: .int8) != nil {
-                selectedVariant = .int8
-            } else if GigaAuxWeights.findModelURL(variant: .fp16) != nil {
-                selectedVariant = .fp16
-            }
-            reloadModel()
+            selectedVariant = GigaAuxWeights.findModelURL(variant: .fp16) == nil ? .int8 : .fp16
+            reloadModel(initial: true)
         }
     }
 
-    func reloadModel() {
+    func reloadModel(initial: Bool = false) {
         guard !isLoadingModel && !isRecording && !isBenchmarking else { return }
+        if !initial { started = LabClock.now }
         let variant = selectedVariant
         let compute = selectedCompute
         isLoadingModel = true
-        statusText = "Загрузка \(variant.shortTitle) (\(compute.title))…"
+        statusText = "Читаю словарь и данные модели"
         engine = nil
 
         workQueue.async { [weak self] in
@@ -77,16 +96,23 @@ final class StenoLabViewModel: ObservableObject {
                 } else {
                     loadedAux = try GigaAuxWeights()
                 }
-                let eng = try GigaAMEngine(aux: loadedAux, variant: variant, computeMode: compute, warmupSteps: 2)
-                let totalLoad = eng.loadSeconds + eng.warmupSeconds
+                DispatchQueue.main.async { [weak self] in
+                    self?.statusText = "Загружаю и подготавливаю модель в Core ML"
+                }
+                let eng = try GigaAMEngine(aux: loadedAux, variant: variant, computeMode: compute, warmupSteps: 2) { [weak self] seconds in
+                    DispatchQueue.main.async { [weak self] in
+                        self?.statusText = String(format: "Подготовка %.2f с · прогреваю модель", seconds)
+                    }
+                }
                 DispatchQueue.main.async {
                     guard let self else { return }
                     self.aux = loadedAux
                     self.engine = eng
+                    let totalLoad = LabClock.now - self.started
                     self.loadSec = totalLoad
                     self.isLoadingModel = false
                     self.memoryMB = SystemMetrics.memoryFootprintMB()
-                    self.statusText = String(format: "Модель готова (%.2f с)", totalLoad)
+                    self.statusText = String(format: "Можно диктовать · всего %.2f с\nПодготовка %.2f с · прогрев %.2f с", totalLoad, eng.loadSeconds, eng.warmupSeconds)
                 }
             } catch {
                 DispatchQueue.main.async {
@@ -212,8 +238,11 @@ final class StenoLabViewModel: ObservableObject {
                     box.value?.thermalText = SystemMetrics.thermalRussian(ProcessInfo.processInfo.thermalState)
                 }
                 await MainActor.run {
-                    box.value?.isBenchmarking = false
-                    box.value?.reloadModel()
+                    if let vm = box.value {
+                        vm.lastTest = String(format: "Тест завершён за %.1f с", LabClock.now - vm.started)
+                        vm.isBenchmarking = false
+                        vm.reloadModel()
+                    }
                 }
             } catch {
                 BenchmarkRunner.writeProgress("BENCHMARK_ERROR: \(error.localizedDescription)")
@@ -259,7 +288,15 @@ struct ContentView: View {
                         Text(vm.statusText)
                             .font(.system(size: 13))
                             .foregroundColor(Color.white.opacity(0.65))
-                            .lineLimit(1)
+                            .fixedSize(horizontal: false, vertical: true)
+                        if vm.isLoadingModel || vm.isBenchmarking {
+                            Group {
+                                let seconds = max(0, Int(vm.tick - vm.started))
+                                Text("\(vm.isBenchmarking ? "Идёт тест" : "Жду модель") · \(seconds) с · диктовка на паузе")
+                                    .font(.caption.monospacedDigit()).foregroundColor(mint)
+                            }
+                        }
+                        if !vm.lastTest.isEmpty { Text(vm.lastTest).font(.caption) }
                     }
                     Spacer()
                     if !vm.transcript.isEmpty {
@@ -312,7 +349,7 @@ struct ContentView: View {
                         } label: {
                             HStack(spacing: 4) {
                                 Image(systemName: "cpu")
-                                Text(vm.selectedCompute == .ane ? "ANE" : "GPU")
+                                Text(vm.selectedCompute == .ane ? "Авто" : "GPU")
                             }
                             .font(.system(size: 13, weight: .semibold))
                             .padding(.horizontal, 12)

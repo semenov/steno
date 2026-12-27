@@ -6,6 +6,7 @@ struct StenoLabApp: App {
     @StateObject private var vm = StenoLabViewModel()
 
     init() {
+        LabClock.start = LabClock.now
         UIDevice.current.isBatteryMonitoringEnabled = true
     }
 

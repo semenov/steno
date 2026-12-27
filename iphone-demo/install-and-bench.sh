@@ -23,5 +23,6 @@ test -f "$app/BenchAudio/manifest.json"
 test -d "$app/Models/GigaAMv4Step_int8.mlmodelc"
 du -sh "$app"
 xcrun devicectl device install app --device "$PHONE" "$app"
+if [ "${1:-}" = "--install-only" ]; then exit 0; fi
 if [ "${1:-}" = "--autobench" ]; then set -- -autobench; else set --; fi
 xcrun devicectl device process launch --device "$PHONE" --terminate-existing ai.semenov.stenolab -- "$@"

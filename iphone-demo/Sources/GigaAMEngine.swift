@@ -197,7 +197,7 @@ final class GigaAMEngine {
 
     private(set) var stepTimesMs: [Double] = []
 
-    init(aux: GigaAuxWeights, variant: GigaModelVariant, computeMode: GigaComputeMode, warmupSteps: Int = 2) throws {
+    init(aux: GigaAuxWeights, variant: GigaModelVariant, computeMode: GigaComputeMode, warmupSteps: Int = 2, loaded: ((Double) -> Void)? = nil) throws {
         self.aux = aux
         self.variant = variant
         self.computeMode = computeMode
@@ -213,13 +213,15 @@ final class GigaAMEngine {
         self.model = try MLModel(contentsOf: modelURL, configuration: cfg)
         let tLoaded = ProcessInfo.processInfo.systemUptime
         self.loadSeconds = tLoaded - t0
+        loaded?(loadSeconds)
 
+        let warmStart = ProcessInfo.processInfo.systemUptime
         try allocateInitialState()
 
         for _ in 0..<max(1, warmupSteps) {
             _ = try runStep(frameOffset: 0, validMelFrames: 64, sourceFrames: nil)
         }
-        self.warmupSeconds = ProcessInfo.processInfo.systemUptime - tLoaded
+        self.warmupSeconds = ProcessInfo.processInfo.systemUptime - warmStart
         try reset()
     }
 

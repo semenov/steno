@@ -13,7 +13,9 @@ struct DeviceSnapshot: Codable {
 }
 
 enum SystemMetrics {
-    static func memoryFootprintMB() -> Double {
+    static func memoryFootprintMB() -> Double { memoryInfo().phys_footprint.mib }
+
+    static func memoryInfo() -> task_vm_info_data_t {
         var info = task_vm_info_data_t()
         var count = mach_msg_type_number_t(MemoryLayout<task_vm_info_data_t>.size / MemoryLayout<natural_t>.size)
         let kr = withUnsafeMutablePointer(to: &info) {
@@ -21,8 +23,7 @@ enum SystemMetrics {
                 task_info(mach_task_self_, task_flavor_t(TASK_VM_INFO), $0, &count)
             }
         }
-        guard kr == KERN_SUCCESS else { return 0 }
-        return Double(info.phys_footprint) / (1024.0 * 1024.0)
+        return kr == KERN_SUCCESS ? info : task_vm_info_data_t()
     }
 
     static func cpuUsagePercent() -> Double {
@@ -96,4 +97,8 @@ enum SystemMetrics {
             batteryState: batteryStateName(dev.batteryState)
         )
     }
+}
+
+extension BinaryInteger {
+    var mib: Double { Double(self) / 1048576 }
 }
