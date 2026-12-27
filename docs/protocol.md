@@ -13,13 +13,11 @@ with `steno app add <name>` and shown once. Without a known one: 401. Errors are
 
 ## GET /v1/stream, a WebSocket
 
-1. The app says what it wants: `{"terms": ["Tailscale", {"write": "Claude", "heard": ["клод"]}]}`. All
-   optional, `{}` will do. `"gate": false` turns off the voice gate, `"gate_db": -55` moves its line (-50).
+1. The app sends `{}` for the defaults. `"gate": false` turns off the voice gate, `"gate_db": -55` moves its line (-50).
 2. steno: `{"session": "...", "have": 0}`.
 3. The app sends audio as binary messages: 16 kHz, mono, 16-bit little-endian PCM, 1 MB each at most.
    Pieces of 0.15 s or less, a word waits for its piece.
-4. steno, as words come: `{"text": "all of it so far"}`. What was shown is only changed where a term is
-   recognized ("клод" + "код" becomes Claude Code).
+4. steno, as words come: `{"text": "all of it so far"}`. Live and final text preserve GigaAM's spelling.
 5. The app: `{"end": true}`; steno: `{"text": "...", "final": true}`, ~0.1 s later. Or `{"drop": true}`,
    when it isn't wanted any more.
 
@@ -36,7 +34,7 @@ Now and then steno says `{"have": n}`, how much came. An app stays 1 MB ahead of
 connection may be cut.
 
 The same connection does two more things, for clients that have only it (through the relay):
-`{"status": true}` is answered with `{"engine": "ready"}`; after `{"file": true, "terms": [...]}` the bytes
+`{"status": true}` is answered with `{"engine": "ready"}`; after `{"file": true}` the bytes
 of a file go in binary messages, then `{"end": true}`, and the final text comes. A lost connection
 ends a file.
 
@@ -53,8 +51,7 @@ Mac for a sign of life every 5 s and whenever an app connects, so a sleeping Mac
 
 ## POST /v1/transcribe
 
-The body is the file, any format ffmpeg reads, video too (without ffmpeg: what macOS reads, so no .webm or .mkv); up to 4 GB and 4 hours. Terms, if any, are a
-JSON list in the `Steno-Terms` header (escape non-ASCII as \uXXXX). The answer:
+The body is the file, any format ffmpeg reads, video too (without ffmpeg: what macOS reads, so no .webm or .mkv); up to 4 GB and 4 hours. Legacy `Steno-Terms` headers and WebSocket `terms` lists (strings or objects with `write` and optional `heard`) are validated and ignored. The answer:
 `{"text": "...", "seconds": 61.2, "model": "..."}`, an hour's recording in under a minute. Codes: `audio`, `engine`,
 `bad_request`. An app that hangs up cancels it.
 

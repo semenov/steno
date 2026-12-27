@@ -106,7 +106,7 @@ plugins itself, so it isn't quite a bystander. ElevenLabs Scribe v3 Live was tri
   mode: GPT-4o Transcribe 4.7, Groq whisper-large-v3-turbo 6.7, Parakeet Ultra on a Mac 7.1.
 - Egor Sokolov (Oct 2026), dictation about IT in Russian with English words, one author's closed set, the best of
   the settings: OpenAI gpt-transcribe 4.65, gpt-4o-mini-transcribe 5.71, gpt-4o-transcribe 6.29, Google Chirp 3
-  7.85, Deepgram Nova-3 10.30, GigaAM v3 E2E CTC 20.49. steno has GigaAM v4 and its own list of terms, which
+  7.85, Deepgram Nova-3 10.30, GigaAM v3 E2E CTC 20.49. steno uses GigaAM v4, which
   isn't in that test.
 - vakovalskii (Aug 2026; the author has a gateway of their own with GigaAM):
 

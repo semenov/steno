@@ -5,7 +5,7 @@ import UIKit
 final class StenoLabViewModel: ObservableObject {
     @Published var selectedVariant: GigaModelVariant = .int8
     @Published var selectedCompute: GigaComputeMode = .ane
-    @Published var applyTerms: Bool = true
+    @Published var applyTerms: Bool = false
     @Published var useVoiceGate: Bool = true
 
     @Published var tick = LabClock.now

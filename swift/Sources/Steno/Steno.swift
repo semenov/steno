@@ -5,7 +5,7 @@ import Foundation
 ///     let steno = try Steno(link: "steno://...")          // from anywhere, through the relay
 ///     let steno = Steno(key: "steno_...")                 // an app on the same Mac
 ///
-///     let recording = steno.record(terms: ["Tailscale"])
+///     let recording = steno.record()
 ///     recording.send(pcm)                                 // 16 kHz mono 16-bit, as it's captured
 ///     for try await t in recording.updates { show(t.text) }
 ///
@@ -92,7 +92,7 @@ public struct Transcript: Sendable, Equatable {
     public let isFinal: Bool
 }
 
-/// A word the app expects. steno finds it by its sound; `heard` is for when it doesn't.
+/// Legacy hint for older servers. Current steno ignores hints for both streams and files.
 public struct Term: Sendable, Encodable, ExpressibleByStringLiteral {
     public let write: String
     public let heard: [String]

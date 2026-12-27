@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log"
 	"math"
+	"strings"
 	"sync"
 	"time"
 )
@@ -23,7 +24,6 @@ const (
 type session struct {
 	id, app string
 	gate    float64 // dB; 0: everything goes to the model
-	terms   *termSet
 	started time.Time
 
 	more   chan struct{} // there's audio, or the end
@@ -42,10 +42,10 @@ type session struct {
 	left    time.Time     // when the last connection went
 }
 
-func newSession(app string, gate float64, terms *termSet) *session {
+func newSession(app string, gate float64) *session {
 	b := make([]byte, 16)
 	rand.Read(b)
-	return &session{id: hex.EncodeToString(b), app: app, gate: gate, terms: terms, started: time.Now(), left: time.Now(),
+	return &session{id: hex.EncodeToString(b), app: app, gate: gate, started: time.Now(), left: time.Now(),
 		more: make(chan struct{}, 1), cancel: make(chan struct{}), done: make(chan struct{})}
 }
 
@@ -166,13 +166,13 @@ func (s *session) attempt(e *engine, live bool, n int) error {
 		at = len(pcm)
 		return out, s.ended
 	}
-	fix := fixer{terms: s.terms}
+	var raw strings.Builder
 	return e.read(fmt.Sprintf("%s-%d", s.id, n), !live, next, s.more, s.cancel, func(text string, done bool) {
-		fix.add(text)
+		raw.WriteString(text)
 		if !live && !done {
 			return
 		}
-		t := fix.text()
+		t := strings.TrimSpace(raw.String())
 		s.mu.Lock()
 		defer s.mu.Unlock()
 		// After a failure the text shown stays until the new process has caught up with it.

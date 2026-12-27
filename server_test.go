@@ -128,18 +128,20 @@ func TestStream(t *testing.T) {
 		c.audio(tone(half, 3000))
 		c.until(says("слово слово"))
 		c.send(map[string]bool{"end": true})
-		c.until(func(a streamAnswer) bool { return a.Final && *a.Text == "слово слово 32000, Claude." })
+		c.until(func(a streamAnswer) bool { return a.Final && *a.Text == "слово слово 32000, клод." })
 	}
 	if _, err := os.Stat(f.sv.recordings); err == nil {
 		t.Fatal("kept, and nobody asked for it")
 	}
 }
 
-func TestStreamTerms(t *testing.T) {
+func TestStreamIgnoresTerms(t *testing.T) {
 	f := start(t)
 	c, _ := f.open(map[string]any{"terms": []any{"Tailscale", map[string]any{"write": "WORD", "heard": []string{"слово"}}}})
 	c.audio(tone(half, 3000))
-	c.until(says("WORD"))
+	c.until(says("слово"))
+	c.send(map[string]bool{"end": true})
+	c.until(func(a streamAnswer) bool { return a.Final && *a.Text == "слово 16000, клод." })
 	c, a := f.open(map[string]any{"terms": []any{5}})
 	if a.Code != "bad_request" {
 		t.Fatalf("%+v", a)
@@ -194,7 +196,7 @@ func TestGigaFails(t *testing.T) {
 			c.until(says("слово"))
 			c.audio(tone(half, 3000))
 			c.send(map[string]bool{"end": true})
-			if a := c.until(isFinal); !strings.HasSuffix(*a.Text, " 32000, Claude.") {
+			if a := c.until(isFinal); !strings.HasSuffix(*a.Text, " 32000, клод.") {
 				t.Fatalf("%q", *a.Text)
 			}
 		})
@@ -255,7 +257,7 @@ func TestKeep(t *testing.T) {
 		json.Unmarshal(b, &r)
 		if r.Dropped {
 			dropped++
-		} else if r.Text != "слово 16000, Claude." || r.Seconds != 0.5 {
+		} else if r.Text != "слово 16000, клод." || r.Seconds != 0.5 {
 			t.Errorf("%+v", r)
 		}
 		if wav, _ := os.ReadFile(strings.TrimSuffix(p, ".json") + ".wav"); !bytes.Equal(wav[44:], pcm) {
@@ -289,8 +291,8 @@ func TestFile(t *testing.T) {
 	f := start(t)
 	pcm := append(tone(12*bytesPerSec, 3000), tone(bytesPerSec, 0)...)
 	pcm = append(pcm, tone(17*bytesPerSec, 3000)...)
-	st, a := f.post(bytes.NewReader(append(wavHeader(len(pcm)), pcm...)), "")
-	if st != 200 || a["text"] != "слово слово 960000, Claude." || a["seconds"] != 30.0 {
+	st, a := f.post(bytes.NewReader(append(wavHeader(len(pcm)), pcm...)), `[{"write":"WORD","heard":["\u0441\u043b\u043e\u0432\u043e"]}]`)
+	if st != 200 || a["text"] != "слово слово 960000, клод." || a["seconds"] != 30.0 {
 		t.Fatal(st, a)
 	}
 	if st, a = f.post(strings.NewReader("not audio at all"), ""); st != 400 || a["code"] != "audio" {

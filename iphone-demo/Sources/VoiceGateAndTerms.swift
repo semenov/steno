@@ -81,7 +81,7 @@ final class VoiceGate {
     }
 }
 
-// MARK: - Terms & Sounds (1:1 port of steno's terms.go & sounds.go)
+// MARK: - Terms & Sounds (legacy substitutions for optional comparisons)
 
 struct StenoTerm: Codable, Equatable {
     let write: String

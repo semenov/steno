@@ -5,7 +5,7 @@ root), product `Steno`.
 
 ```swift
 let steno = try Steno(link: link)      // `steno app add <name>` prints it; keep it in the keychain
-let recording = steno.record(terms: ["Tailscale", Term("Claude", heard: ["клод"])])
+let recording = steno.record()
 recording.send(pcm)                    // 16 kHz mono 16-bit, 0.15 s or less at a time, any thread
 recording.finish()
 do {
@@ -15,6 +15,8 @@ do {
 }
 let text = try await steno.transcribe(fileURL).text
 ```
+
+The service ignores legacy `terms` arguments and returns GigaAM’s own text.
 
 An app on the same Mac uses `Steno(key:)`, past the relay; a sandboxed one needs the entitlement
 `com.apple.security.network.client`. A connection lost in the middle is tried again for 20 s. The

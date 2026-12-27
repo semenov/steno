@@ -18,7 +18,7 @@ reasons and measurements are in `docs/`, read the topic's file before changing a
   is an example) to the server the user already has. It passes only encrypted audio and text and
   can't read them.
 - For apps: streaming with live text, and a whole file. A key for each app, which can be revoked. A
-  small Swift package as the client. An app can send its own terms as hints.
+  small Swift package as the client. Return raw GigaAM text. Legacy term hints are accepted and ignored.
 - Recordings are kept only for apps where that's turned on; off by default.
 - If the Mac is asleep or offline, apps get a clear error quickly, so they can say so or use
   on-device recognition.

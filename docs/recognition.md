@@ -55,11 +55,10 @@ missing? Look at its loudness first. `session.attempt` runs the gate as if more 
 says it's the end: otherwise a recording that's all there already loses the silences and reads
 differently (24 of 43 did).
 
-## English words
+## Raw transcripts (Dec 27)
 
-GigaAM writes them in Russian letters. `baseTerms` (`terms.go`) is Hegemon's list, for all apps. An app's
-own terms are looked for by sound (`sounds.go`): both sides are brought to rough sounds and may differ by
-13% of the length, less when an ending was taken off. 73 likely terms tried on all the user's
-recordings: "дипсик" DeepSeek, "релей" Relay, "хоум бейс" homebase, "апи" API, no wrong replacement. Real
-words that sound like a term would be replaced ("релей", if the app has the term Relay): that's what the
-app asked for. What the sound doesn't find, `heard` says outright. The model itself gets no hints.
+Streams (live and final), files and saved transcripts use GigaAM's own spelling and punctuation.
+Only surrounding whitespace is trimmed. After comparing dictation in Steno Lab we removed both the
+built-in substitutions and app-specific spelling and sound matches. They could rewrite ordinary
+words and names that GigaAM had transcribed correctly. Legacy hints still pass through protocol
+validation. The voice gate is unchanged. Steno Lab keeps its comparison switch, off by default.

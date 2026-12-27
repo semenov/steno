@@ -68,9 +68,9 @@ final class StenoTests: XCTestCase {
                 all.append(t)
                 if all.count == 1 { r.finish() }
             }
-            XCTAssertEqual(all.first?.text, "WORD")
+            XCTAssertEqual(all.first?.text, "слово")
             XCTAssertEqual(all.last, all.last.map { Transcript($0.text, true) })
-            XCTAssertEqual(all.last?.text, "WORD 16000, Claude.")
+            XCTAssertEqual(all.last?.text, "слово 16000, клод.")
             let kept = await r.audio
             XCTAssertEqual(kept.count, Self.half)
         }
@@ -87,7 +87,7 @@ final class StenoTests: XCTestCase {
         defer { try? FileManager.default.removeItem(at: url) }
         for steno in [Steno(key: Self.key, port: Self.port), try Steno(link: Self.link)] {
             let t = try await steno.transcribe(url)
-            XCTAssertTrue(t.text.hasSuffix(" 3000000, Claude."), t.text)
+            XCTAssertTrue(t.text.hasSuffix(" 3000000, клод."), t.text)
         }
         try Data("no audio".utf8).write(to: url)
         do {
@@ -118,7 +118,7 @@ final class StenoTests: XCTestCase {
                 }
                 r.finish()
             }
-            XCTAssertTrue(last.isFinal && last.text.hasSuffix(" 32000, Claude."), "\(what): \(last)")
+            XCTAssertTrue(last.isFinal && last.text.hasSuffix(" 32000, клод."), "\(what): \(last)")
         }
     }
 

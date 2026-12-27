@@ -180,7 +180,7 @@ func TestRelayStream(t *testing.T) {
 		t.Fatalf("%+v", m)
 	}
 	a.json(map[string]any{"end": true})
-	if m := a.last(); *m.Text != "слово 16000, Claude." {
+	if m := a.last(); *m.Text != "слово 16000, клод." {
 		t.Fatalf("%+v", m)
 	}
 	for _, s := range a.seen {
@@ -209,7 +209,7 @@ func TestRelayFile(t *testing.T) {
 		at = to
 	}
 	a.json(map[string]any{"end": true})
-	if m := a.last(); !m.Final || !strings.HasSuffix(*m.Text, " 1920000, Claude.") || m.Seconds != 60 {
+	if m := a.last(); !m.Final || !strings.HasSuffix(*m.Text, " 1920000, клод.") || m.Seconds != 60 {
 		t.Fatalf("%+v %q", m, *m.Text)
 	}
 	a = dialLink(t, id.link(relay, f.key))

@@ -357,8 +357,7 @@ func (s *session) outcome() streamAnswer {
 // takeFile: the file comes in binary messages, then {"end": true}. A lost connection ends it.
 func (sv *server) takeFile(ctx context.Context, cancel func(), c wire, app *appInfo, h hello,
 	say func(streamAnswer) error, refuse func(why, code string)) {
-	terms, err := readTerms(h.Terms)
-	if err != nil {
+	if err := validateTerms(h.Terms); err != nil {
 		refuse(err.Error(), "bad_request")
 		return
 	}
@@ -398,7 +397,7 @@ func (sv *server) takeFile(ctx context.Context, cancel func(), c wire, app *appI
 			}
 		}
 	}()
-	s, err := sv.readFile(ctx, pr, app, terms)
+	s, err := sv.readFile(ctx, pr, app)
 	if err != nil {
 		refuse(err.Error(), "audio")
 		return
@@ -430,8 +429,7 @@ func (sv *server) session(app *appInfo, h hello) (s *liveSession, why, code stri
 	if n >= sessionsMost {
 		return nil, "Too many recordings at once", "busy"
 	}
-	terms, err := readTerms(h.Terms)
-	if err != nil {
+	if err := validateTerms(h.Terms); err != nil {
 		return nil, err.Error(), "bad_request"
 	}
 	gate := gateLevel
@@ -441,7 +439,7 @@ func (sv *server) session(app *appInfo, h hello) (s *liveSession, why, code stri
 	if h.Gate != nil && !*h.Gate {
 		gate = 0
 	}
-	s = &liveSession{newSession(app.Name, gate, terms), app.KeyHash}
+	s = &liveSession{newSession(app.Name, gate), app.KeyHash}
 	sv.sessions[s.id] = s
 	go s.run(sv.engine, true, sv.keepDir(app))
 	return s, "", ""
@@ -462,21 +460,22 @@ func (sv *server) forget(id string) {
 	sv.mu.Unlock()
 }
 
-func readTerms(list []any) (*termSet, error) {
-	var terms []term
+// Validate legacy hints for protocol compatibility. Never apply them to the transcript.
+func validateTerms(list []any) error {
 	for _, v := range list {
-		if w, ok := v.(string); ok {
-			terms = append(terms, term{Write: w})
+		if _, ok := v.(string); ok {
 			continue
 		}
-		var t term
+		var t struct {
+			Write string
+			Heard []string
+		}
 		b, _ := json.Marshal(v)
 		if json.Unmarshal(b, &t) != nil || t.Write == "" {
-			return nil, errors.New(`A term is "word" or {"write": "word", "heard": ["..."]}`)
+			return errors.New(`A term is "word" or {"write": "word", "heard": ["..."]}`)
 		}
-		terms = append(terms, t)
 	}
-	return newTerms(terms), nil
+	return nil
 }
 
 // ---- a whole file ----
@@ -489,12 +488,11 @@ func (sv *server) transcribe(w http.ResponseWriter, r *http.Request, app *appInf
 			return
 		}
 	}
-	terms, err := readTerms(list)
-	if err != nil {
+	if err := validateTerms(list); err != nil {
 		answer(w, 400, apiError{err.Error(), "bad_request"})
 		return
 	}
-	s, err := sv.readFile(r.Context(), http.MaxBytesReader(w, r.Body, fileMost), app, terms)
+	s, err := sv.readFile(r.Context(), http.MaxBytesReader(w, r.Body, fileMost), app)
 	if err != nil {
 		answer(w, 400, apiError{err.Error(), "audio"})
 	} else if s == nil {
@@ -507,7 +505,7 @@ func (sv *server) transcribe(w http.ResponseWriter, r *http.Request, app *appInf
 }
 
 // readFile gives the finished session of a file; nil: the app went away.
-func (sv *server) readFile(ctx context.Context, body io.Reader, app *appInfo, terms *termSet) (*session, error) {
+func (sv *server) readFile(ctx context.Context, body io.Reader, app *appInfo) (*session, error) {
 	pcm, err := sv.decode(ctx, body)
 	if ctx.Err() != nil {
 		return nil, nil
@@ -515,7 +513,7 @@ func (sv *server) readFile(ctx context.Context, body io.Reader, app *appInfo, te
 	if err != nil {
 		return nil, err
 	}
-	s := newSession(app.Name, 0, terms)
+	s := newSession(app.Name, 0)
 	s.add(pcm)
 	s.end()
 	go s.run(sv.engine, false, sv.keepDir(app))
