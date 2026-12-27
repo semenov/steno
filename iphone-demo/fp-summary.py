@@ -20,10 +20,11 @@ refs = json.loads(Path("build/BenchAudio/manifest.json").read_text())["latency"]
 for name in sys.argv[1:]:
     rows = [json.loads(line) for line in Path(name).read_text().splitlines()]
     print(name, rows[0]["pid"], rows[-1]["event"])
-    texts, delays = [], []
+    texts, delays, clean = [], [], []
     for row in rows:
         event = row["event"]
         if event == "before":
+            spans, origin = {}, 0.0
             samples, steps, clips, times = [], [], [], {}
             print(row["mode"])
         if event in ("start", "aux", "before", "loaded", "ready", "released", "settled"):
@@ -36,7 +37,10 @@ for name in sys.argv[1:]:
             if not row["complete"]:
                 continue
             clips.append(row["events"][-1]["text"].strip())
-            ends = refs[row["n"] % len(refs)]["ends"]
+            ref = refs[row["n"] % len(refs)]
+            spans[row["n"]] = (origin, origin + ref["dur"], row["events"][-1]["at"] - ref["dur"])
+            origin += ref["dur"]
+            ends = ref["ends"]
             target = [w.lower() for w, _ in ends]
             if words(clips[-1]) == target:
                 for i, (_, end) in enumerate(ends, 1):
@@ -48,11 +52,21 @@ for name in sys.argv[1:]:
             print("battery", samples[0]["battery"], samples[-1]["battery"], "power", set(s["power"] for s in samples),
                   "thermal", set(s["thermal"] for s in samples), "inactive", sum(not s["active"] for s in samples))
             if rows[0]["long"]:
+                # Reject interrupted intervals and late audio that was processed in a burst.
+                gaps = [(a["elapsed"], b["elapsed"]) for a, b in zip(samples, samples[1:])
+                        if not a["active"] or not b["active"] or b["elapsed"] - a["elapsed"] > 2]
+                clean.append({n for n, (a,b,late) in spans.items()
+                              if late < 0.5 and not any(a < end and b > start for start,end in gaps)})
                 print("words", len(times), "/", len(clips)*9, "delay ms", describe(list(times.values())))
             if texts:
                 print("exact", sum(a == b for a,b in zip(texts[0],clips)), "/", len(clips),
                       "normalized", sum(words(a)==words(b) for a,b in zip(texts[0],clips)))
                 if rows[0]["long"]:
+                    keys = [k for k in times.keys() & delays[0].keys() if k[0] in clean[0] & clean[-1]]
+                    print("matched uninterrupted words", len(keys))
+                    for run in (delays[0], times):
+                        print("delay ms", describe([run[k] for k in keys]))
+                    print("paired uninterrupted ms", describe([times[k]-delays[0][k] for k in keys]))
                     print("paired ms vs first", describe([times[k]-delays[0][k] for k in times.keys() & delays[0].keys()]))
             texts.append(clips)
             delays.append(times)

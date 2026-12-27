@@ -31,5 +31,6 @@ case "$1" in
         run_probe auto-repeat 8 16
         ;;
     long) run_probe ten-each 60 27 -tenMinutes -gpuFirst ;;
+    reverse) run_probe ten-reverse 60 27 -tenMinutes ;;
     *) exit 2 ;;
 esac
