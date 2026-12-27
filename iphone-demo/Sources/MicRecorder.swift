@@ -52,7 +52,7 @@ final class MicRecorder {
             self.pcmBuffer.append(raw)
 
             while self.pcmBuffer.count >= self.chunkBytes {
-                let piece = self.pcmBuffer.subdata(in: 0..<self.chunkBytes)
+                let piece = Data(self.pcmBuffer.prefix(self.chunkBytes))
                 self.pcmBuffer.removeFirst(self.chunkBytes)
                 let db = VoiceGate.loudness(piece)
                 onChunk(piece, db)

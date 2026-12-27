@@ -39,7 +39,7 @@ enum GigaComputeMode: String, CaseIterable, Identifiable, Codable {
     var title: String {
         switch self {
         case .gpu: return "GPU + CPU"
-        case .ane: return "Neural Engine"
+        case .ane: return "Авто (Core ML)"
         }
     }
 
@@ -150,16 +150,7 @@ final class GigaAuxWeights {
     }
 
     static func findModelURL(variant: GigaModelVariant) -> URL? {
-        let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
-        let inDocs = docs.appendingPathComponent("Models/\(variant.folderName)")
-        if FileManager.default.fileExists(atPath: inDocs.path) {
-            return inDocs
-        }
-        let base = (variant.folderName as NSString).deletingPathExtension
-        if let inBundle = Bundle.main.url(forResource: base, withExtension: "mlmodelc") {
-            return inBundle
-        }
-        return nil
+        Bundle.main.url(forResource: variant.folderName, withExtension: nil, subdirectory: "Models")
     }
 
     func decode(tokens: [Int]) -> String {
@@ -185,7 +176,7 @@ final class GigaAMEngine {
     let computeMode: GigaComputeMode
     let model: MLModel
     let loadSeconds: Double
-    let warmupSeconds: Double
+    private(set) var warmupSeconds = 0.0
 
     private var wave: [Float] = []
     private var pendingMel: [Float] = []

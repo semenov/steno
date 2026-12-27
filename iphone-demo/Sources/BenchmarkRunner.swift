@@ -175,7 +175,7 @@ enum BenchmarkRunner {
         writeProgress("Start benchmark. Idle RAM=\(String(format: "%.1f", idleMem)) MB, termsOK=\(termsOK), gateOK=\(gateOK)")
 
         let aux = try GigaAuxWeights()
-        let benchDir = docs.appendingPathComponent("BenchAudio")
+        let benchDir = Bundle.main.bundleURL.appendingPathComponent("BenchAudio")
         let manifestData = try Data(contentsOf: benchDir.appendingPathComponent("manifest.json"))
         let manifest = try JSONDecoder().decode(BenchInputManifest.self, from: manifestData)
 
@@ -185,7 +185,7 @@ enum BenchmarkRunner {
         var loads: [BenchLoadEntry] = []
         for variant in [GigaModelVariant.int8, GigaModelVariant.fp16] {
             guard GigaAuxWeights.findModelURL(variant: variant) != nil else { continue }
-            for mode in [GigaComputeMode.gpu, GigaComputeMode.ane] {
+            for mode in [GigaComputeMode.ane, GigaComputeMode.gpu] {
                 for pass in 1...2 {
                     await onStatus("Загрузка \(variant.rawValue) (\(mode.title)), проход \(pass)/2…")
                     writeProgress("Loading \(variant.rawValue) mode=\(mode.rawValue) pass=\(pass)")
@@ -328,24 +328,23 @@ enum BenchmarkRunner {
             if allPCM.count >= 32000 * 320 { break }
         }
 
+        guard allPCM.count >= 32000 else { throw CocoaError(.fileReadCorruptFile) }
         let targetRealtimeSec = 240.0
         var rtSamples: [DeviceSnapshot] = []
         var rtSteps: [Double] = []
         let rtStart = ProcessInfo.processInfo.systemUptime
-        rtSamples.append(SystemMetrics.snapshot(since: rtStart))
+        rtSamples.append(await SystemMetrics.snapshot(since: rtStart))
         var nextSampleAt = 20.0
         var cursor = 0
         var sentBytes = 0
         let totalRTBytes = Int(targetRealtimeSec * 32000.0)
-        var gate = VoiceGate()
+        let gate = VoiceGate()
         try stressEngine.reset()
 
         writeProgress("Starting 240s 1.0x continuous dictation stress test (\(stressVariant.rawValue))...")
         while sentBytes < totalRTBytes {
             if cursor + 4800 > allPCM.count {
                 cursor = 0
-                gate = VoiceGate()
-                try stressEngine.reset()
             }
             let chunk = allPCM.subdata(in: cursor..<(cursor + 4800))
             cursor += 4800
@@ -366,18 +365,18 @@ enum BenchmarkRunner {
             }
             let elapsed = ProcessInfo.processInfo.systemUptime - rtStart
             if elapsed >= nextSampleAt {
-                let snap = SystemMetrics.snapshot(since: rtStart)
+                let snap = await SystemMetrics.snapshot(since: rtStart)
                 rtSamples.append(snap)
                 await onStatus(String(format: "Длинная диктовка 1×: %d/%d с · %.0f МБ · %@", Int(elapsed), Int(targetRealtimeSec), snap.memoryMB, snap.thermalState))
                 writeProgress(String(format: "  RT stress t=%.0fs RAM=%.1fMB CPU=%.1f%% thermal=%@ bat=%.2f (%@)", elapsed, snap.memoryMB, snap.cpuPercent, snap.thermalState, snap.batteryLevel, snap.batteryState))
                 nextSampleAt += 20.0
             }
         }
-        rtSamples.append(SystemMetrics.snapshot(since: rtStart))
+        rtSamples.append(await SystemMetrics.snapshot(since: rtStart))
 
         let burnDurationSec = 60.0
         let burnStart = ProcessInfo.processInfo.systemUptime
-        var burnSamples: [DeviceSnapshot] = [SystemMetrics.snapshot(since: burnStart)]
+        var burnSamples: [DeviceSnapshot] = [await SystemMetrics.snapshot(since: burnStart)]
         var burnAudioBytes = 0
         var burnSteps: [Double] = []
         var nextBurnSample = 15.0
@@ -398,19 +397,19 @@ enum BenchmarkRunner {
             }
             let elapsed = ProcessInfo.processInfo.systemUptime - burnStart
             if elapsed >= nextBurnSample {
-                let snap = SystemMetrics.snapshot(since: burnStart)
+                let snap = await SystemMetrics.snapshot(since: burnStart)
                 burnSamples.append(snap)
                 await onStatus(String(format: "Нагрузочный прогон: %d/60 с · %@", Int(elapsed), snap.thermalState))
                 writeProgress(String(format: "  Burn t=%.0fs audio=%.0fs RAM=%.1fMB thermal=%@ bat=%.2f", elapsed, Double(burnAudioBytes)/32000.0, snap.memoryMB, snap.thermalState, snap.batteryLevel))
                 nextBurnSample += 15.0
             }
         }
-        burnSamples.append(SystemMetrics.snapshot(since: burnStart))
+        burnSamples.append(await SystemMetrics.snapshot(since: burnStart))
 
         let stressReport = BenchStressReport(
             variant: stressVariant.rawValue,
             compute: GigaComputeMode.ane.rawValue,
-            realtimeDurationSec: ProcessInfo.processInfo.systemUptime - rtStart,
+            realtimeDurationSec: burnStart - rtStart,
             realtimeSamples: rtSamples,
             realtimeMeanStepMs: mean(rtSteps),
             realtimeP90StepMs: percentile(rtSteps, 0.9),

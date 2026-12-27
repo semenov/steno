@@ -80,7 +80,7 @@ enum SystemMetrics {
         }
     }
 
-    static func snapshot(since start: TimeInterval = 0) -> DeviceSnapshot {
+    @MainActor static func snapshot(since start: TimeInterval = 0) -> DeviceSnapshot {
         let th = ProcessInfo.processInfo.thermalState
         let dev = UIDevice.current
         if !dev.isBatteryMonitoringEnabled {

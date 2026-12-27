@@ -9,9 +9,16 @@ targets:
     platform: iOS
     sources:
       - path: Sources
-      - path: Resources
+      - path: Resources/gigaam_v4_aux.bin
         buildPhase: resources
-        optional: true
+      - path: Resources/gigaam_v4_vocab.json
+        buildPhase: resources
+      - path: Resources/Models
+        type: folder
+        buildPhase: resources
+      - path: Resources/BenchAudio
+        type: folder
+        buildPhase: resources
     info:
       path: Info.plist
       properties:
@@ -24,7 +31,7 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: ai.semenov.stenolab
         DEVELOPMENT_TEAM: 5453DCJL87
         CODE_SIGN_STYLE: Automatic
-        SWIFT_VERSION: "5.10"
+        SWIFT_VERSION: "5.0"
         TARGETED_DEVICE_FAMILY: "1"
         MARKETING_VERSION: "0.1"
         CURRENT_PROJECT_VERSION: "1"
