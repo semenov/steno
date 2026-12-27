@@ -1,0 +1,9 @@
+build/
+*.xcodeproj
+*.mlpackage/
+*.mlmodelc/
+Resources/*.bin
+Resources/*.json
+BenchAudio/
+bench_results.json
+bench_progress.txt
