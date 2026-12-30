@@ -31,7 +31,16 @@ func keepRecording(dir string, s *session) error {
 	}
 	base := filepath.Join(dir, now.Format("15-04-05")+"-"+s.id[:8])
 	pcm := s.pcm[:len(s.pcm)&^1]
-	f, err := os.OpenFile(base+".wav", os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
+	if err := writeWAV(base+".wav", pcm); err != nil {
+		return err
+	}
+	b, _ := json.MarshalIndent(recordingInfo{Time: now, App: s.app, Model: gigaModel, Seconds: float64(len(pcm)) / bytesPerSec,
+		Text: s.text, Dropped: s.dropped, Error: s.fail}, "", "  ")
+	return os.WriteFile(base+".json", append(b, '\n'), 0o600)
+}
+
+func writeWAV(path string, pcm []byte) error {
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
 	if err != nil {
 		return err
 	}
@@ -42,12 +51,7 @@ func keepRecording(dir string, s *session) error {
 	if e := f.Close(); err == nil {
 		err = e
 	}
-	if err != nil {
-		return err
-	}
-	b, _ := json.MarshalIndent(recordingInfo{Time: now, App: s.app, Model: gigaModel, Seconds: float64(len(pcm)) / bytesPerSec,
-		Text: s.text, Dropped: s.dropped, Error: s.fail}, "", "  ")
-	return os.WriteFile(base+".json", append(b, '\n'), 0o600)
+	return err
 }
 
 func wavHeader(n int) []byte {

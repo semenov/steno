@@ -62,3 +62,29 @@ Only surrounding whitespace is trimmed. After comparing dictation in Steno Lab w
 built-in substitutions and app-specific spelling and sound matches. They could rewrite ordinary
 words and names that GigaAM had transcribed correctly. Legacy hints still pass through protocol
 validation. The voice gate is unchanged. Steno Lab keeps its comparison switch, off by default.
+
+## VoiceKey only
+
+On the user's Mac the authenticated app named `voicekey` has a separate profile. Install
+with `tools/voicekey.sh` (Apple Silicon, uv, about 5 GB). Remove the marker
+`voicekey/enabled` under the state directory to disable the whole profile for new sessions.
+This setting is independent of legacy `app keep`. Do not enable legacy keep for VoiceKey.
+The profile takes priority over it. Other apps still get raw transcripts.
+
+After GigaAM finishes, one local DeepSeek-R1-0528-Qwen3-8B (4-bit MLX) worker handles
+VoiceKey requests sequentially over stdin/stdout and unloads after 5 minutes idle (logging
+stderr to `voicekey/voicekey.log`). The model is offline: no external API, account, or
+chat history. The input is the whole current dictation, up to 12,000 characters.
+The deadline including the queue is 25 seconds. Longer inputs, timeouts and worker errors
+fall back to GigaAM. The editor handles spelling, punctuation, cross-alphabet tech terms,
+immediate and delayed similar-sounding corrections up to several sentences back, and guards
+against dropped thoughts, deleted emphatic repetitions, changed numbers and negation. These
+checks are heuristics. A final single period is removed even on fallback (preserving `...`,
+`…`, `!` and `?`).
+
+Under `~/Library/Application Support/steno/voicekey/archive-v1/`, UTC time and session ID
+join the 16 kHz mono PCM WAV and JSON (raw, final text, status, optional error, local
+request and answer when available; never keys or authorization headers). Files use decoded
+audio. Dropped sessions with audio are retained too. Before writing each pair, remove oldest
+matching pairs until they fit in 2 GiB of file contents. Neither model files nor earlier
+recordings are part of this quota.

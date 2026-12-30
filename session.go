@@ -22,9 +22,11 @@ const (
 )
 
 type session struct {
-	id, app string
-	gate    float64 // dB; 0: everything goes to the model
-	started time.Time
+	voice     *voiceKey
+	finalText *string
+	id, app   string
+	gate      float64 // dB; 0: everything goes to the model
+	started   time.Time
 
 	more   chan struct{} // there's audio, or the end
 	cancel chan struct{}
@@ -62,7 +64,7 @@ func (s *session) add(pcm []byte) (have int) {
 	if !s.ended {
 		s.pcm = append(s.pcm, pcm...)
 		s.have = len(s.pcm)
-		s.ended = s.gate != 0 && s.have >= sessionMost
+		s.ended = (s.gate != 0 || s.voice != nil) && s.have >= sessionMost
 	}
 	have = s.have
 	s.mu.Unlock()
@@ -129,6 +131,10 @@ func (s *session) run(e *engine, live bool, keep string) {
 	}
 	sec := float64(len(s.pcm)) / bytesPerSec
 	log.Printf("%s: %.1f s of audio, %d characters, %.1f s of work", s.app, sec, len([]rune(s.text)), time.Since(s.started).Seconds())
+	if s.voice != nil {
+		s.ended = true
+		s.voice.finish(s)
+	}
 	if keep != "" && len(s.pcm) > 0 {
 		if err := keepRecording(keep, s); err != nil {
 			log.Printf("%s: not kept: %v", s.app, err)

@@ -31,6 +31,7 @@ const (
 )
 
 type server struct {
+	voice      voiceKey
 	apps       appList
 	engine     *engine
 	recordings string
@@ -59,7 +60,7 @@ func answer(w http.ResponseWriter, status int, body any) {
 }
 
 func newServer(state string, e *engine) *server {
-	return &server{apps: appList{filepath.Join(state, "apps.json")}, engine: e, recordings: filepath.Join(state, "recordings"),
+	return &server{voice: voiceKey{dir: filepath.Join(state, "voicekey"), slot: make(chan struct{}, 1)}, apps: appList{filepath.Join(state, "apps.json")}, engine: e, recordings: filepath.Join(state, "recordings"),
 		dir: filepath.Join(state, "tmp"), sessions: map[string]*liveSession{}}
 }
 
@@ -127,6 +128,7 @@ func (sv *server) close() {
 		}
 	}
 	sv.engine.close()
+	sv.voice.close()
 }
 
 func (sv *server) tidyOnce() {
@@ -345,6 +347,9 @@ func (s *session) outcome() streamAnswer {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	t := s.text
+	if s.finalText != nil {
+		t = *s.finalText
+	}
 	a := streamAnswer{Text: &t, Seconds: float64(s.have) / bytesPerSec, Error: s.fail, Final: s.fail == ""}
 	if s.dropped {
 		a.Code = "dropped"
@@ -441,7 +446,7 @@ func (sv *server) session(app *appInfo, h hello) (s *liveSession, why, code stri
 	}
 	s = &liveSession{newSession(app.Name, gate), app.KeyHash}
 	sv.sessions[s.id] = s
-	go s.run(sv.engine, true, sv.keepDir(app))
+	sv.startSession(s.session, app, true)
 	return s, "", ""
 }
 
@@ -516,7 +521,7 @@ func (sv *server) readFile(ctx context.Context, body io.Reader, app *appInfo) (*
 	s := newSession(app.Name, 0)
 	s.add(pcm)
 	s.end()
-	go s.run(sv.engine, false, sv.keepDir(app))
+	sv.startSession(s, app, false)
 	select {
 	case <-s.done:
 		return s, nil
