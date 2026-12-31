@@ -19,11 +19,13 @@ reasons and measurements are in `docs/`, read the topic's file before changing a
   can't read them.
 - For apps: streaming with live text, and a whole file. A key for each app, which can be revoked. A
   small Swift package as the client. Return raw GigaAM text by default. Legacy term hints are ignored.
-- VoiceKey alone opts into DeepSeek V4.1 Flash (`deepseek/deepseek-v4.1-flash`) proofreading via
-  OpenRouter (reasoning disabled, audio stays on this Mac) and a separate rotating archive on this
-  Mac (`docs/recognition.md`). Its app key is managed by the VoiceKey project; its OpenRouter key
-  can be set separately in `~/Library/Application Support/steno/openrouter_token` or
-  `STENO_OPENROUTER_TOKEN` (falling back to `~/.openrouter_token`).
+- VoiceKey alone opts into DeepSeek V4.1 Flash 1214 (`deepseek/deepseek-v4.1-flash-1214`)
+  proofreading via OpenRouter (reasoning disabled, pinned FP8 providers with `only`,
+  `allow_fallbacks: false`, `max_price`, and `data_collection: "deny"`; audio stays on this Mac)
+  and a separate rotating archive on this Mac (`docs/recognition.md`). Its app key is managed by the
+  VoiceKey project; its OpenRouter key can be set separately in
+  `~/Library/Application Support/steno/openrouter_token` or `STENO_OPENROUTER_TOKEN` (falling back
+  to `~/.openrouter_token`).
 - Recordings are kept only for apps where that's turned on; off by default.
 - If the Mac is asleep or offline, apps get a clear error quickly, so they can say so or use
   on-device recognition.

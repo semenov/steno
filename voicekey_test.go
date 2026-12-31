@@ -116,8 +116,33 @@ func TestVoiceKeyOpenRouter(t *testing.T) {
 	if usageReq, ok := seenReq["usage"].(map[string]any); !ok || usageReq["include"] != true {
 		t.Fatalf("usage: %#v", seenReq["usage"])
 	}
-	if prov, ok := seenReq["provider"].(map[string]any); !ok || prov["allow_fallbacks"] != true {
-		t.Fatalf("provider: %#v", seenReq["provider"])
+	prov, ok := seenReq["provider"].(map[string]any)
+	if !ok {
+		t.Fatalf("missing provider routing: %#v", seenReq["provider"])
+	}
+	if prov["allow_fallbacks"] != false {
+		t.Fatalf("allow_fallbacks: %#v", prov["allow_fallbacks"])
+	}
+	if prov["data_collection"] != voiceDataCollection {
+		t.Fatalf("data_collection: %#v", prov["data_collection"])
+	}
+	for _, field := range []string{"order", "only"} {
+		got, ok := prov[field].([]any)
+		if !ok || len(got) != len(voiceProviders) {
+			t.Fatalf("%s: %#v", field, prov[field])
+		}
+		for i, want := range voiceProviders {
+			if got[i] != want {
+				t.Fatalf("%s[%d] = %#v, want %q", field, i, got[i], want)
+			}
+		}
+	}
+	if quants, ok := prov["quantizations"].([]any); !ok || len(quants) != 1 || quants[0] != "fp8" {
+		t.Fatalf("quantizations: %#v", prov["quantizations"])
+	}
+	if mp, ok := prov["max_price"].(map[string]any); !ok ||
+		mp["prompt"] != voiceMaxPromptPrice || mp["completion"] != voiceMaxCompletionPrice {
+		t.Fatalf("max_price: %#v", prov["max_price"])
 	}
 
 	// Second request succeeds on first attempt.
@@ -134,6 +159,9 @@ func TestVoiceKeyOpenRouter(t *testing.T) {
 	var d dictation
 	if err != nil || json.Unmarshal(b, &d) != nil || d.Text != "Слово 16000, Claude" || d.Status != "ok" ||
 		d.Request == nil || d.Request.Text != raw || d.Request.Model != voiceModel || d.Request.Reasoning != false ||
+		d.Request.AllowFallbacks != false || d.Request.DataCollection != voiceDataCollection ||
+		d.Request.MaxPrice == nil || d.Request.MaxPrice.Prompt != voiceMaxPromptPrice ||
+		d.Request.MaxPrice.Completion != voiceMaxCompletionPrice ||
 		d.Raw != raw || d.Answer != "Слово 16000, Claude." ||
 		d.Usage == nil || d.Usage.Provider != "DeepInfra" || d.Usage.PromptTokens != 210 ||
 		d.Usage.CompletionTokens != 14 || d.Usage.TotalTokens != 224 ||

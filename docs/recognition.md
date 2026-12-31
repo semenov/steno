@@ -73,9 +73,15 @@ The profile takes priority over it. Other apps still get raw GigaAM transcripts 
 any external API calls.
 
 After GigaAM finishes locally, VoiceKey sends only the recognized text (audio stays on this Mac)
-to OpenRouter (`https://openrouter.ai/api/v1/chat/completions`, model `deepseek/deepseek-v4.1-flash`,
-`reasoning: {"enabled": false}`, `temperature: 0`, `usage: {"include": true}`, preferred providers
-`deepinfra/fp8`, `inference-net/fp8` with `allow_fallbacks: true`, up to 3 attempts on 5xx).
+to OpenRouter (`https://openrouter.ai/api/v1/chat/completions`, model `deepseek/deepseek-v4.1-flash-1214`,
+`reasoning: {"enabled": false}`, `temperature: 0`, `usage: {"include": true}`, up to 3 attempts on 5xx).
+Provider routing is hard-pinned to fast, non-retaining FP8 endpoints (`deepinfra/fp8`, `parasail/fp8`,
+`doubleword/fp8`, `particle-ai/us`, `morph/fp8` in both `order` and `only`, with `allow_fallbacks: false`,
+`quantizations: ["fp8"]`, `data_collection: "deny"`, and `max_price: {"prompt": 0.20, "completion": 0.40}`
+USD/1M tokens) so requests never spill into expensive tiers (`/fast`, `/priority`, $1–$3.65/M) or
+degraded FP4/unverified providers. DeepSeek V4.1 Flash 1214 was chosen over V4 Flash 0731 (Dec 31, 2026)
+because the price delta is negligible (~$0.04–$0.07 vs ~$0.045 per 1,000 dictations) while 4.1 Flash 1214
+is significantly newer, faster, and cheaper than the earlier `deepseek/deepseek-v4.1-flash` snapshot.
 OpenRouter key lookup order: `STENO_OPENROUTER_TOKEN` env var, then
 `~/Library/Application Support/steno/openrouter_token` (or `$STENO_STATE/openrouter_token`),
 falling back to `~/.openrouter_token`.

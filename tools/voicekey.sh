@@ -1,5 +1,5 @@
 #!/bin/sh
-# Enable the VoiceKey proofreading profile (DeepSeek V4.1 Flash via OpenRouter).
+# Enable the VoiceKey proofreading profile (DeepSeek V4.1 Flash 1214 via OpenRouter).
 # Dedicated OpenRouter key: $STENO_STATE/openrouter_token (or STENO_OPENROUTER_TOKEN),
 # falling back to ~/.openrouter_token.
 set -eu

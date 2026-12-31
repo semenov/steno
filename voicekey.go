@@ -34,19 +34,33 @@ type voiceKey struct {
 }
 
 const (
-	voiceModel       = "deepseek/deepseek-v4.1-flash"
-	openRouterURL    = "https://openrouter.ai/api/v1/chat/completions"
-	openRouterEnvKey = "STENO_OPENROUTER_TOKEN"
-	openRouterFile   = "openrouter_token"
-	voiceTimeout     = 25 * time.Second
-	voiceRetryDelay  = 2 * time.Second
-	voiceMaxAttempts = 3
-	voiceMaxChars    = 12000
-	archiveLimit     = 2 << 30 // 2 GiB
+	voiceModel              = "deepseek/deepseek-v4.1-flash-1214"
+	openRouterURL           = "https://openrouter.ai/api/v1/chat/completions"
+	openRouterEnvKey        = "STENO_OPENROUTER_TOKEN"
+	openRouterFile          = "openrouter_token"
+	voiceTimeout            = 25 * time.Second
+	voiceRetryDelay         = 2 * time.Second
+	voiceMaxAttempts        = 3
+	voiceMaxChars           = 12000
+	voiceDataCollection     = "deny"
+	voiceMaxPromptPrice     = 0.20 // USD per 1M prompt tokens
+	voiceMaxCompletionPrice = 0.40 // USD per 1M completion tokens
+	archiveLimit            = 2 << 30 // 2 GiB
 )
 
-// Preferred providers for DeepSeek V4.1 Flash (same order as Murmur).
-var voiceProviders = []string{"deepinfra/fp8", "inference-net/fp8"}
+// Pinned FP8 providers for DeepSeek V4.1 Flash 1214: fast, low-cost, non-retaining.
+// Hard-bounded via only + allow_fallbacks: false + quantizations + data_collection: deny + max_price
+// so requests never spill into expensive (/fast, /priority, $1-$3.65/M) or degraded FP4 endpoints.
+var (
+	voiceProviders = []string{
+		"deepinfra/fp8",
+		"parasail/fp8",
+		"doubleword/fp8",
+		"particle-ai/us",
+		"morph/fp8",
+	}
+	voiceQuantizations = []string{"fp8"}
+)
 
 func newVoiceKey(state string) voiceKey {
 	return voiceKey{
@@ -68,15 +82,24 @@ func (sv *server) startSession(s *session, app *appInfo, live bool) {
 	go s.run(sv.engine, live, keep)
 }
 
+type maxPrice struct {
+	Prompt     float64 `json:"prompt"`
+	Completion float64 `json:"completion"`
+}
+
 type editRequest struct {
-	Endpoint    string   `json:"endpoint,omitempty"`
-	Model       string   `json:"model"`
-	Providers   []string `json:"providers,omitempty"`
-	Reasoning   bool     `json:"reasoning"`
-	Temperature float64  `json:"temperature"`
-	MaxTokens   int      `json:"max_tokens,omitempty"`
-	Instruction string   `json:"instruction"`
-	Text        string   `json:"text"`
+	Endpoint       string    `json:"endpoint,omitempty"`
+	Model          string    `json:"model"`
+	Providers      []string  `json:"providers,omitempty"`
+	AllowFallbacks bool      `json:"allow_fallbacks"`
+	Quantizations  []string  `json:"quantizations,omitempty"`
+	DataCollection string    `json:"data_collection,omitempty"`
+	MaxPrice       *maxPrice `json:"max_price,omitempty"`
+	Reasoning      bool      `json:"reasoning"`
+	Temperature    float64   `json:"temperature"`
+	MaxTokens      int       `json:"max_tokens,omitempty"`
+	Instruction    string    `json:"instruction"`
+	Text           string    `json:"text"`
 }
 
 type llmUsage struct {
@@ -221,6 +244,13 @@ func (v *voiceKey) edit(d *dictation, stop <-chan struct{}) {
 	}
 	if model == voiceModel {
 		req.Providers = append([]string(nil), voiceProviders...)
+		req.AllowFallbacks = false
+		req.Quantizations = append([]string(nil), voiceQuantizations...)
+		req.DataCollection = voiceDataCollection
+		req.MaxPrice = &maxPrice{
+			Prompt:     voiceMaxPromptPrice,
+			Completion: voiceMaxCompletionPrice,
+		}
 	}
 	d.Request = req
 
@@ -277,11 +307,26 @@ func (v *voiceKey) callOpenRouter(ctx context.Context, key string, req *editRequ
 		"reasoning": map[string]any{"enabled": req.Reasoning},
 		"usage":     map[string]bool{"include": true},
 	}
+	provider := map[string]any{}
 	if len(req.Providers) > 0 {
-		payload["provider"] = map[string]any{
-			"order":           req.Providers,
-			"allow_fallbacks": true,
+		provider["order"] = req.Providers
+		provider["only"] = req.Providers
+		provider["allow_fallbacks"] = req.AllowFallbacks
+	}
+	if len(req.Quantizations) > 0 {
+		provider["quantizations"] = req.Quantizations
+	}
+	if req.DataCollection != "" {
+		provider["data_collection"] = req.DataCollection
+	}
+	if req.MaxPrice != nil {
+		provider["max_price"] = map[string]float64{
+			"prompt":     req.MaxPrice.Prompt,
+			"completion": req.MaxPrice.Completion,
 		}
+	}
+	if len(provider) > 0 {
+		payload["provider"] = provider
 	}
 	body, err := json.Marshal(payload)
 	if err != nil {
