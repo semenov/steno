@@ -13,13 +13,157 @@ var (
 	vkWordRe      = regexp.MustCompile(`[\p{L}\p{N}_]+`)
 	vkFactTokenRe = regexp.MustCompile(`[0-9]+(?:[.,:/-][0-9]+)*|[\p{L}\p{N}_]+`)
 	vkNumRe       = regexp.MustCompile(`^[0-9]+(?:[.,:/-][0-9]+)*$`)
-	vkThinkRe     = regexp.MustCompile(`(?s)<think>.*?</think>`)
-	vkImmediateRe = regexp.MustCompile(`([\p{L}\p{N}_]+(?:\s+[\p{L}\p{N}_]+){0,4})(\s*[,—–-]\s*)([\p{L}\p{N}_]+(?:\s+[\p{L}\p{N}_]+){0,3})`)
+	vkThinkRe      = regexp.MustCompile(`(?s)<think>.*?</think>`)
+	vkImmediateRe  = regexp.MustCompile(`([\p{L}\p{N}_]+(?:\s+[\p{L}\p{N}_]+){0,4})(\s*[,—–-]\s*)([\p{L}\p{N}_]+(?:\s+[\p{L}\p{N}_]+){0,3})`)
+	vkHesitationRe = regexp.MustCompile(`^(?:э+|эм+|м+|ам+|аа+|хм+|гм+|ну+)$`)
+	vkCensorMaskRe = regexp.MustCompile(`[\p{L}]\*+|\*+[\p{L}]|\*{2,}`)
 )
 
 var vkFactWords = map[string]bool{
 	"не": true, "нет": true, "ни": true, "нельзя": true, "без": true,
-	"если": true, "только": true, "никогда": true, "возможно": true, "наверное": true,
+	"если": true, "только": true, "никогда": true,
+}
+
+// Multi-word Russian filler phrases (normalized: lowercase, ё -> е), ordered longest-first.
+var vkFillerPhrases = [][]string{
+	// 4 words
+	{"как", "бы", "это", "сказать"},
+	{"как", "бы", "это", "назвать"},
+	{"как", "бы", "так", "сказать"},
+	{"вот", "как", "бы", "так"},
+	{"на", "самом", "то", "деле"},
+	// 3 words
+	{"как", "бы", "сказать"},
+	{"как", "это", "сказать"},
+	{"как", "это", "называется"},
+	{"как", "его", "там"},
+	{"как", "ее", "там"},
+	{"как", "их", "там"},
+	{"вот", "это", "вот"},
+	{"вот", "это", "самое"},
+	{"вот", "так", "вот"},
+	{"в", "общем", "то"},
+	{"в", "принципе", "то"},
+	{"в", "целом", "то"},
+	{"на", "самом", "деле"},
+	{"по", "сути", "дела"},
+	{"по", "большому", "счету"},
+	{"по", "идее", "то"},
+	{"ну", "так", "вот"},
+	{"ну", "и", "вот"},
+	{"да", "и", "вот"},
+	// 2 words
+	{"как", "бы"},
+	{"это", "самое"},
+	{"это", "вот"},
+	{"в", "общем"},
+	{"в", "принципе"},
+	{"в", "целом"},
+	{"в", "сущности"},
+	{"в", "смысле"},
+	{"так", "сказать"},
+	{"так", "скажем"},
+	{"скажем", "так"},
+	{"допустим", "так"},
+	{"как", "говорится"},
+	{"что", "называется"},
+	{"короче", "говоря"},
+	{"грубо", "говоря"},
+	{"собственно", "говоря"},
+	{"проще", "говоря"},
+	{"честно", "говоря"},
+	{"мягко", "говоря"},
+	{"условно", "говоря"},
+	{"кстати", "говоря"},
+	{"вообще", "говоря"},
+	{"точнее", "говоря"},
+	{"по", "сути"},
+	{"по", "идее"},
+	{"типа", "того"},
+	{"вроде", "бы"},
+	{"вроде", "как"},
+	{"как", "то"},
+	{"что", "ли"},
+	{"то", "есть"},
+	{"то", "бишь"},
+	{"как", "его"},
+	{"как", "ее"},
+	{"как", "их"},
+	{"знаешь", "ли"},
+	{"понимаешь", "ли"},
+	{"видишь", "ли"},
+	{"представляешь", "ли"},
+	{"так", "вот"},
+	{"ну", "вот"},
+	{"ну", "так"},
+	{"ну", "и"},
+	{"ну", "а"},
+	{"и", "вот"},
+	{"и", "ну"},
+	{"а", "ну"},
+}
+
+// Single-word Russian fillers / verbal crutches (normalized: lowercase, ё -> е).
+// Profanity, emotional interjections, and hard logical/modal words are intentionally excluded.
+var vkFillerWords = map[string]bool{
+	"ну": true, "вот": true, "типа": true, "типо": true,
+	"короче": true, "короч": true, "кароче": true, "кароч": true,
+	"значит": true, "собственно": true, "вообще": true, "вообщем": true, "ваще": true,
+	"впрочем": true, "просто": true, "вроде": true, "допустим": true, "скажем": true,
+	"понимаешь": true, "понимаете": true, "знаешь": true, "знаете": true,
+	"видишь": true, "видите": true, "мол": true, "дескать": true, "итак": true,
+	"это": true, "там": true, "тут": true,
+	"же": true, "ка": true, "таки": true, "ведь": true, "уж": true,
+}
+
+// Safe single grammatical glue words that light smoothing may insert (e.g. "сказал, что придёт").
+var vkGlueWords = map[string]bool{
+	"что": true, "чтобы": true, "и": true, "а": true, "но": true, "или": true,
+	"в": true, "во": true, "на": true, "с": true, "со": true, "к": true, "ко": true,
+	"о": true, "об": true, "обо": true, "по": true, "из": true, "от": true,
+	"до": true, "за": true, "у": true, "при": true, "для": true, "про": true,
+	"как": true, "где": true, "когда": true, "то": true, "же": true, "ли": true,
+}
+
+// Known meaning-preserving spoken-to-smooth Russian equivalents whose phonetic similarity is < 0.62.
+var vkSmoothEquiv = map[string][]string{
+	"че":                  {"что"},
+	"чо":                  {"что"},
+	"ща":                  {"сейчас"},
+	"ниче":                {"ничего"},
+	"ничо":                {"ничего"},
+	"те":                  {"тебе"},
+	"се":                  {"себе"},
+	"ваще":                {"вообще"},
+	"скока":               {"сколько"},
+	"када":                {"когда"},
+	"тада":                {"тогда"},
+	"надо":                {"нужно", "необходимо"},
+	"нужно":               {"надо"},
+	"из за того":          {"потому"},
+	"в связи с тем":       {"потому"},
+	"по причине того":     {"потому"},
+	"из за того что":      {"потому что", "так как"},
+	"в связи с тем что":   {"потому что", "так как"},
+	"по причине того что": {"потому что", "так как"},
+	"потому что":          {"так как"},
+	"так как":             {"потому что"},
+	"для того чтобы":      {"чтобы"},
+	"с тем чтобы":         {"чтобы"},
+	"из за этого":         {"поэтому"},
+	"по этой причине":     {"поэтому"},
+	"из за чего":          {"почему"},
+	"возможно":            {"может быть", "вероятно"},
+	"может быть":          {"возможно", "вероятно"},
+	"наверное":            {"скорее всего", "пожалуй", "вероятно"},
+	"скорее всего":        {"наверное", "вероятно"},
+	"этот":                {"эта", "это", "эти", "эту", "этой", "этом", "этим", "этих"},
+	"эта":                 {"этот", "это", "эти", "эту", "этой", "этом", "этим", "этих"},
+	"эту":                 {"этот", "эта", "это", "эти", "этой", "этом", "этим", "этих"},
+	"эти":                 {"этот", "эта", "это", "эту", "этой", "этом", "этим", "этих"},
+	"этих":                {"этот", "эта", "это", "эти", "эту", "этой", "этом", "этим"},
+	"всякие":              {"разные", "всевозможные"},
+	"всяких":              {"разных", "всевозможных"},
 }
 
 var vkLetterNames = strings.Fields(
@@ -687,6 +831,82 @@ func vkSplitSentences(s string) []string {
 	return parts
 }
 
+func vkMatchFillerAt(words []string, pos int) int {
+	for _, phr := range vkFillerPhrases {
+		n := len(phr)
+		if pos+n <= len(words) && slices.Equal(words[pos:pos+n], phr) {
+			return n
+		}
+	}
+	w := words[pos]
+	if vkFillerWords[w] || vkHesitationRe.MatchString(w) {
+		return 1
+	}
+	return 0
+}
+
+func vkStripFillers(words []string, nextWord string) []string {
+	var rest []string
+	for i := 0; i < len(words); {
+		// Contextual verbose connector tightening: "для того [чтобы]", "то [что]", "того [что/чтобы]".
+		if i+2 == len(words) && words[i] == "для" && words[i+1] == "того" && nextWord == "чтобы" {
+			i += 2
+			continue
+		}
+		if i+1 == len(words) && words[i] == "то" && nextWord == "что" {
+			i++
+			continue
+		}
+		if i+1 == len(words) && words[i] == "того" && (nextWord == "что" || nextWord == "чтобы") {
+			i++
+			continue
+		}
+		if n := vkMatchFillerAt(words, i); n > 0 {
+			i += n
+			continue
+		}
+		rest = append(rest, words[i])
+		i++
+	}
+	return rest
+}
+
+func vkStripLeadingFillersPart(part string) (string, []string) {
+	words := vkWords(part)
+	pos := 0
+	for pos < len(words) {
+		n := vkMatchFillerAt(words, pos)
+		if n == 0 {
+			break
+		}
+		pos += n
+	}
+	if pos == 0 || pos >= len(words) {
+		return "", nil
+	}
+	toks := vkWordRe.FindAllStringIndex(part, -1)
+	if pos >= len(toks) {
+		return "", nil
+	}
+	sub := strings.TrimSpace(part[toks[pos][0]:])
+	return sub, words[pos:]
+}
+
+func vkIsSmoothEquiv(rawCore, candWords []string) bool {
+	key := strings.Join(rawCore, " ")
+	cand := strings.Join(candWords, " ")
+	for _, eq := range vkSmoothEquiv[key] {
+		if eq == cand {
+			return true
+		}
+	}
+	return false
+}
+
+func vkHasCensoredMask(base, cand string) bool {
+	return vkCensorMaskRe.MatchString(cand) && !vkCensorMaskRe.MatchString(base)
+}
+
 func vkRepair(text, answer string) (string, [][]string) {
 	parts := vkSplitSentences(text)
 	proposed := " " + strings.Join(vkWords(answer), " ") + " "
@@ -700,31 +920,45 @@ func vkRepair(text, answer string) (string, [][]string) {
 		if vkHasFact(part) {
 			continue
 		}
-		accepted := strings.Contains(proposed, " "+strings.Join(patch, " ")+" ")
-		type sentMatch struct {
-			j    int
-			cand *vkMatchCand
+		type repairTry struct {
+			part  string
+			patch []string
 		}
-		var matches []sentMatch
-		ambiguous := false
-		for j := max(0, i-6); j < i; j++ {
-			if parts[j] == "" {
-				continue
+		tries := []repairTry{{part: part, patch: patch}}
+		if subPart, subPatch := vkStripLeadingFillersPart(part); len(subPatch) > 0 {
+			tries = append(tries, repairTry{part: subPart, patch: subPatch})
+		}
+		for _, tr := range tries {
+			accepted := strings.Contains(proposed, " "+strings.Join(tr.patch, " ")+" ")
+			type sentMatch struct {
+				j    int
+				cand *vkMatchCand
 			}
-			kind, info := vkBestSentenceMatch(parts[j], part, patch, accepted, proposed)
-			if kind == "exact" || kind == "multi" {
-				ambiguous = true
+			var matches []sentMatch
+			ambiguous := false
+			for j := max(0, i-6); j < i; j++ {
+				if parts[j] == "" {
+					continue
+				}
+				kind, info := vkBestSentenceMatch(parts[j], tr.part, tr.patch, accepted, proposed)
+				if kind == "exact" || kind == "multi" {
+					ambiguous = true
+					break
+				}
+				if kind == "match" {
+					matches = append(matches, sentMatch{j, info})
+				}
+			}
+			if ambiguous {
 				break
 			}
-			if kind == "match" {
-				matches = append(matches, sentMatch{j, info})
+			if len(matches) == 1 {
+				m := matches[0]
+				parts[m.j] = parts[m.j][:m.cand.charStart] + m.cand.repl + parts[m.j][m.cand.charEnd:]
+				parts[i] = ""
+				consumed = append(consumed, patch)
+				break
 			}
-		}
-		if !ambiguous && len(matches) == 1 {
-			m := matches[0]
-			parts[m.j] = parts[m.j][:m.cand.charStart] + m.cand.repl + parts[m.j][m.cand.charEnd:]
-			parts[i] = ""
-			consumed = append(consumed, patch)
 		}
 	}
 	var kept []string
@@ -761,9 +995,10 @@ func vkCleanAnswer(answer string) string {
 	return strings.TrimSpace(answer)
 }
 
-// checkedProofread permits punctuation and small, similar-sounding substitutions (including
-// cross-alphabet terms like гитхаб -> GitHub). It rejects answers to questions, lost thoughts,
-// invented words, changed facts/numbers/negations, and deleted emphatic repetitions.
+// checkedProofread permits punctuation, filler-word removal, light phrasing smoothing,
+// local word-order cleanup, and small similar-sounding substitutions (including cross-alphabet
+// terms like гитхаб -> GitHub). It rejects answers to questions, lost thoughts, invented words,
+// changed facts/numbers/negations, deleted emphatic repetitions, and censored profanity.
 func checkedProofread(raw, answer string) string {
 	answer = vkCleanAnswer(answer)
 	base, consumed := vkRepair(raw, answer)
@@ -772,28 +1007,126 @@ func checkedProofread(raw, answer string) string {
 	if len(b) == 0 || !slices.Equal(vkExtractFacts(base), vkExtractFacts(cand)) {
 		return base
 	}
+	if vkHasCensoredMask(base, cand) {
+		return base
+	}
 	for _, mark := range []string{"...", "…", "!", "?"} {
 		if strings.HasSuffix(base, mark) && !strings.HasSuffix(cand, mark) {
 			return base
 		}
 	}
+
+	ops := newSeqMatcher(a, b).opcodes()
 	candTokens := vkWordRe.FindAllString(cand, -1)
-	for _, op := range newSeqMatcher(a, b).opcodes() {
+
+	// Cancel out identical non-fact words moved within a local window (word-order smoothing).
+	type tokRef struct {
+		opIdx int
+		pos   int // index inside a (for removed) or b (for added)
+		aPos  int // anchor position in a
+		word  string
+	}
+	var removed, added []tokRef
+	for idx, op := range ops {
 		if op.tag == "equal" {
 			continue
 		}
-		if op.tag != "replace" || max(op.i2-op.i1, op.j2-op.j1) > 4 {
-			return base
+		for p := op.i1; p < op.i2; p++ {
+			removed = append(removed, tokRef{opIdx: idx, pos: p, aPos: p, word: a[p]})
 		}
-		rawSlice := strings.Join(a[op.i1:op.i2], " ")
-		var candSlice string
-		if op.j2 <= len(candTokens) {
-			candSlice = strings.Join(candTokens[op.j1:op.j2], " ")
-		} else {
-			candSlice = strings.Join(b[op.j1:op.j2], " ")
+		for q := op.j1; q < op.j2; q++ {
+			added = append(added, tokRef{opIdx: idx, pos: q, aPos: op.i1, word: b[q]})
 		}
-		if vkSimilar(rawSlice, candSlice) < 0.62 {
+	}
+
+	movedA := map[int]bool{}
+	movedB := map[int]bool{}
+	movedCount := 0
+	maxMoves := max(3, len(a)/4)
+	for _, r := range removed {
+		if vkIsFactWord(r.word) {
+			continue
+		}
+		bestIdx := -1
+		bestDist := 13
+		for ai, ad := range added {
+			if movedB[ad.pos] || ad.opIdx == r.opIdx || ad.word != r.word {
+				continue
+			}
+			dist := r.aPos - ad.aPos
+			if dist < 0 {
+				dist = -dist
+			}
+			if dist < bestDist {
+				bestDist = dist
+				bestIdx = ai
+			}
+		}
+		if bestIdx >= 0 {
+			movedA[r.pos] = true
+			movedB[added[bestIdx].pos] = true
+			movedCount++
+			if movedCount > maxMoves {
+				return base
+			}
+		}
+	}
+
+	glueInserts := 0
+	maxGlueInserts := max(2, len(a)/10)
+
+	for _, op := range ops {
+		if op.tag == "equal" {
+			continue
+		}
+		var remA, remB, remBOrig []string
+		for p := op.i1; p < op.i2; p++ {
+			if !movedA[p] {
+				remA = append(remA, a[p])
+			}
+		}
+		for q := op.j1; q < op.j2; q++ {
+			if !movedB[q] {
+				remB = append(remB, b[q])
+				if q < len(candTokens) {
+					remBOrig = append(remBOrig, candTokens[q])
+				} else {
+					remBOrig = append(remBOrig, b[q])
+				}
+			}
+		}
+
+		nextWord := ""
+		if len(remB) == 0 && op.i2 < len(a) {
+			nextWord = a[op.i2]
+		}
+		coreA := vkStripFillers(remA, nextWord)
+
+		switch {
+		case len(coreA) == 0 && len(remB) == 0:
+			// Pure filler deletion and/or local word reordering.
+			continue
+		case len(coreA) > 0 && len(remB) == 0:
+			// Deleted non-filler words (dropped thoughts, emphatic repeats, censored profanity).
 			return base
+		case len(coreA) == 0 && len(remB) > 0:
+			// Pure insertion (or filler replaced by grammatical glue).
+			if len(remB) == 1 && vkGlueWords[remB[0]] && glueInserts < maxGlueInserts {
+				glueInserts++
+				continue
+			}
+			return base
+		default:
+			// Replacement of non-filler words.
+			if vkIsSmoothEquiv(coreA, remB) {
+				continue
+			}
+			if max(len(coreA), len(remB)) > 4 {
+				return base
+			}
+			if vkSimilar(strings.Join(coreA, " "), strings.Join(remBOrig, " ")) < 0.62 {
+				return base
+			}
 		}
 	}
 	return cand

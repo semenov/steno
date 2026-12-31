@@ -88,10 +88,15 @@ falling back to `~/.openrouter_token`.
 
 The input is the whole current dictation, up to 12,000 characters, with a 25-second timeout.
 Longer inputs, missing keys, timeouts and API errors fall back safely to GigaAM.
-Deterministic Go guardrails (`voicekey_check.go`) handle spelling, punctuation, cross-alphabet
-tech terms, immediate and delayed similar-sounding self-corrections 1–6 sentences back, and guard
-against dropped thoughts, deleted emphatic repetitions, changed numbers and negations. A final
-single period is removed even on fallback (preserving `...`, `…`, `!` and `?`).
+The proofreading prompt removes Russian filler words and verbal crutches («как бы», «это самое»,
+«ну», «типа», «короче», «вот», «в общем», «э-э», etc.) and lightly smooths spoken phrasing while
+preserving meaning, emotional coloring, and profanity uncensored.
+Deterministic Go guardrails (`voicekey_check.go`) allow filler removal, light phrasing/connector
+smoothing, local word-order cleanup, spelling, punctuation, cross-alphabet tech terms, and
+immediate/delayed similar-sounding self-corrections 1–6 sentences back, while guarding against
+answers to questions, invented content, dropped thoughts, deleted emphatic repetitions, censored or
+deleted profanity, and changed numbers or negations. A final single period is removed even on
+fallback (preserving `...`, `…`, `!` and `?`).
 
 Every OpenRouter call logs usage and cost (in USD and cents / fractions of a cent) to
 `~/Library/Logs/steno.log` (`voicekey llm: status=... model=... provider=... prompt_tokens=... completion_tokens=... total_tokens=... cost_usd=... cost_cents=... duration_ms=...`).
