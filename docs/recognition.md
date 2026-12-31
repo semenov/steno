@@ -65,26 +65,33 @@ validation. The voice gate is unchanged. Steno Lab keeps its comparison switch, 
 
 ## VoiceKey only
 
-On the user's Mac the authenticated app named `voicekey` has a separate profile. Install
-with `tools/voicekey.sh` (Apple Silicon, uv, about 5 GB). Remove the marker
-`voicekey/enabled` under the state directory to disable the whole profile for new sessions.
+On the user's Mac the authenticated app named `voicekey` has a separate profile. Enable
+with `tools/voicekey.sh` (creates `voicekey/enabled` under the state directory). Remove
+`voicekey/enabled` to disable the whole profile for new sessions.
 This setting is independent of legacy `app keep`. Do not enable legacy keep for VoiceKey.
-The profile takes priority over it. Other apps still get raw transcripts.
+The profile takes priority over it. Other apps still get raw GigaAM transcripts without
+any external API calls.
 
-After GigaAM finishes, one local DeepSeek-R1-0528-Qwen3-8B (4-bit MLX) worker handles
-VoiceKey requests sequentially over stdin/stdout and unloads after 5 minutes idle (logging
-stderr to `voicekey/voicekey.log`). The model is offline: no external API, account, or
-chat history. The input is the whole current dictation, up to 12,000 characters.
-The deadline including the queue is 25 seconds. Longer inputs, timeouts and worker errors
-fall back to GigaAM. The editor handles spelling, punctuation, cross-alphabet tech terms,
-immediate and delayed similar-sounding corrections up to several sentences back, and guards
-against dropped thoughts, deleted emphatic repetitions, changed numbers and negation. These
-checks are heuristics. A final single period is removed even on fallback (preserving `...`,
-`…`, `!` and `?`).
+After GigaAM finishes locally, VoiceKey sends only the recognized text (audio stays on this Mac)
+to OpenRouter (`https://openrouter.ai/api/v1/chat/completions`, model `deepseek/deepseek-v4.1-flash`,
+`reasoning: {"enabled": false}`, `temperature: 0`, `usage: {"include": true}`, preferred providers
+`deepinfra/fp8`, `inference-net/fp8` with `allow_fallbacks: true`, up to 3 attempts on 5xx).
+OpenRouter key lookup order: `STENO_OPENROUTER_TOKEN` env var, then
+`~/Library/Application Support/steno/openrouter_token` (or `$STENO_STATE/openrouter_token`),
+falling back to `~/.openrouter_token`.
 
+The input is the whole current dictation, up to 12,000 characters, with a 25-second timeout.
+Longer inputs, missing keys, timeouts and API errors fall back safely to GigaAM.
+Deterministic Go guardrails (`voicekey_check.go`) handle spelling, punctuation, cross-alphabet
+tech terms, immediate and delayed similar-sounding self-corrections 1–6 sentences back, and guard
+against dropped thoughts, deleted emphatic repetitions, changed numbers and negations. A final
+single period is removed even on fallback (preserving `...`, `…`, `!` and `?`).
+
+Every OpenRouter call logs usage and cost (in USD and cents / fractions of a cent) to
+`~/Library/Logs/steno.log` (`voicekey llm: status=... model=... provider=... prompt_tokens=... completion_tokens=... total_tokens=... cost_usd=... cost_cents=... duration_ms=...`).
 Under `~/Library/Application Support/steno/voicekey/archive-v1/`, UTC time and session ID
-join the 16 kHz mono PCM WAV and JSON (raw, final text, status, optional error, local
-request and answer when available; never keys or authorization headers). Files use decoded
-audio. Dropped sessions with audio are retained too. Before writing each pair, remove oldest
-matching pairs until they fit in 2 GiB of file contents. Neither model files nor earlier
-recordings are part of this quota.
+join the 16 kHz mono PCM WAV and JSON (`raw`, `text`, `status`, `duration_ms`, optional `error`,
+`request`, `answer`, and `usage` with model, provider, tokens, `cost_usd`, `cost_cents`, `duration_ms`;
+never keys or authorization headers). Files use decoded audio. Dropped sessions with audio are
+retained too. Before writing each pair, oldest matching pairs are removed until they fit in 2 GiB
+of file contents. Earlier recordings are not part of this quota.

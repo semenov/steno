@@ -63,7 +63,7 @@ curl -H "Authorization: Bearer $KEY" --data-binary @talk.m4a http://127.0.0.1:81
 
 With the Mac profile enabled (see recognition.md), use a dedicated key named `voicekey`.
 The Swift client and protocol are unchanged. Show raw streaming updates, then replace the
-whole preview with the final text (the local editor can change earlier sentences).
+whole preview with the final text (the VoiceKey proofreader can change earlier sentences).
 Allow up to 25 seconds extra after recognition. Files get the same final processing.
 Keep the full pairing link in Keychain and out of logs and builds. Revoke with
 `steno app revoke voicekey`.

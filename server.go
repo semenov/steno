@@ -60,7 +60,7 @@ func answer(w http.ResponseWriter, status int, body any) {
 }
 
 func newServer(state string, e *engine) *server {
-	return &server{voice: voiceKey{dir: filepath.Join(state, "voicekey"), slot: make(chan struct{}, 1)}, apps: appList{filepath.Join(state, "apps.json")}, engine: e, recordings: filepath.Join(state, "recordings"),
+	return &server{voice: newVoiceKey(state), apps: appList{filepath.Join(state, "apps.json")}, engine: e, recordings: filepath.Join(state, "recordings"),
 		dir: filepath.Join(state, "tmp"), sessions: map[string]*liveSession{}}
 }
 
